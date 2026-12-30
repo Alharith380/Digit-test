@@ -149,7 +149,7 @@ test('task status accepts only todo, in_progress and done', async () => {
   }
 });
 
-test('task status follows the one-step workflow and rejects skipped or reversed transitions', async () => {
+test('task status moves only between adjacent workflow stages', async () => {
   const admin = await login('admin@teamboard.test');
   const email = 'workflow-' + randomUUID() + '@teamboard.test';
   const password = randomUUID();
@@ -185,11 +185,22 @@ test('task status follows the one-step workflow and rejects skipped or reversed 
 
     assert.equal((await patch(task.id, { status: 'in_progress' })).status, 'in_progress');
     assert.equal((await patch(task.id, { status: 'in_progress', title: 'Started' })).title, 'Started');
-    await patch(task.id, { status: 'todo' }, 409);
+    assert.equal((await patch(task.id, { status: 'todo' })).status, 'todo');
+    await patch(task.id, { title: 'Still todo', status: 'done' }, 409);
+    const stillTodo = await request('GET', '/tasks/' + task.id, 200, admin);
+    assert.equal(stillTodo.status, 'todo');
+    assert.equal(stillTodo.title, 'Started');
+
+    assert.equal((await patch(task.id, { status: 'in_progress' })).status, 'in_progress');
     assert.equal((await patch(task.id, { status: 'done' })).status, 'done');
     assert.equal((await patch(task.id, { status: 'done', title: 'Finished' })).title, 'Finished');
-    await patch(task.id, { status: 'in_progress' }, 409);
-    await patch(task.id, { status: 'todo' }, 409);
+    await patch(task.id, { title: 'Should not stick', status: 'todo' }, 409);
+    const finished = await request('GET', '/tasks/' + task.id, 200, admin);
+    assert.equal(finished.status, 'done');
+    assert.equal(finished.title, 'Finished');
+
+    assert.equal((await patch(task.id, { status: 'in_progress' })).status, 'in_progress');
+    assert.equal((await patch(task.id, { status: 'done' })).status, 'done');
     assert.equal((await request('GET', '/tasks/' + task.id, 200, admin)).status, 'done');
 
     const owned = await create('Owner only');

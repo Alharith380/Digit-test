@@ -8,11 +8,13 @@ function escapeLike(value: string) {
   return value.replace(/[!%_]/g, char => '!' + char);
 }
 
-const NEXT_STATUS: Record<string, string | null> = {
-  todo: 'in_progress',
-  in_progress: 'done',
-  done: null,
-};
+const STATUS_FLOW = ['todo', 'in_progress', 'done'];
+
+function adjacentStatus(from: string, to: string) {
+  const fromIndex = STATUS_FLOW.indexOf(from);
+  const toIndex = STATUS_FLOW.indexOf(to);
+  return fromIndex !== -1 && toIndex !== -1 && Math.abs(toIndex - fromIndex) <= 1;
+}
 
 @Injectable()
 export class BoardService {
@@ -75,7 +77,7 @@ export class BoardService {
   async updateTask(ownerId: number, id: number, dto: TaskPatch) {
     const task = await this.task(ownerId, id);
     if (dto.status !== undefined && dto.status !== task.status &&
-        NEXT_STATUS[task.status] !== dto.status) {
+        !adjacentStatus(task.status, dto.status)) {
       throw new ConflictException('Invalid status transition');
     }
     await this.validateAssignee(dto.assigneeId);

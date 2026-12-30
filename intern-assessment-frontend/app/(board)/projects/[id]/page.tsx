@@ -56,7 +56,11 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
         <td><Badge>{task.status.replaceAll("_", " ")}</Badge></td><td>{task.priority}</td>
         <td><div className="row"><button className="link" onClick={() => setEditor(task)}>Edit</button>
           {task.status === "todo" && <button className="link" onClick={() => move(task, "in_progress")}>Start</button>}
-          {task.status === "in_progress" && <button className="link" onClick={() => move(task, "done")}>Mark done</button>}</div></td>
+          {task.status === "in_progress" && <>
+            <button className="link" onClick={() => move(task, "done")}>Mark done</button>
+            <button className="link" onClick={() => move(task, "todo")}>Return to todo</button>
+          </>}
+          {task.status === "done" && <button className="link" onClick={() => move(task, "in_progress")}>Reopen</button>}</div></td>
       </tr>)}</Table>
       <div className="row justify-end"><Button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button>
         <span className="text-sm">Page {page} of {Math.max(1, Math.ceil(total / limit))}</span>

@@ -9,7 +9,8 @@ import { notify } from "./ui/toast";
 
 const nextStatuses = (current: string) =>
   current === "todo" ? ["todo", "in_progress"]
-    : current === "in_progress" ? ["in_progress", "done"] : ["done"];
+    : current === "in_progress" ? ["todo", "in_progress", "done"]
+      : current === "done" ? ["in_progress", "done"] : [current];
 export function TaskDialog({
   task,
   projectId,
