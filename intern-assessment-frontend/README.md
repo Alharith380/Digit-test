@@ -27,7 +27,7 @@ Set `NEXT_PUBLIC_API_URL` in `.env.local` to the NestJS base URL reachable from 
 
 ## Workspace
 
-- **Projects** lists owned projects. Open a project to search and page through its tasks, create or edit a task, or move it one step between adjacent statuses (todo, in progress, done). Titles, priorities, statuses and estimates are saved through the API. Descriptions are saved in this browser.
+- **Projects** lists active owned projects with an Active/Archived toggle. Open a project to search and page through its tasks, create or edit a task, or move it one step between adjacent statuses (todo, in progress, done). Titles, priorities, statuses and estimates are saved through the API. Descriptions are saved in this browser. Owners can archive a project from its page; archived projects are read-only in the UI until unarchived.
 - **Task time** opens from a task title. The detail panel shows logged, estimated and remaining hours, plus manual time entries with edit and delete controls.
 - **Project time** shows total logged hours and the employee breakdown across the whole project.
 - **My Attendance** includes clock controls, date-range filters and a monthly summary with a selectable month.

@@ -43,14 +43,36 @@ export class BoardService {
     return task;
   }
 
-  async listProjects(ownerId: number) {
-    const projects = await this.projects.findBy({ ownerId });
-    const result = [];
-    for (const project of projects) {
-      const tasks = await this.tasks.findBy({ projectId: project.id });
-      result.push({ ...project, taskCount: tasks.length });
-    }
-    return result;
+  private ensureWritable(project: Project) {
+    if (project.archivedAt) throw new ConflictException('Project is archived');
+  }
+
+  private async taskProject(ownerId: number, projectId: number) {
+    const project = await this.projects.findOneBy({ id: projectId, ownerId });
+    if (!project) throw new NotFoundException('Project unavailable');
+    return project;
+  }
+
+  async listProjects(ownerId: number, archived = false) {
+    const rows = await this.projects.createQueryBuilder('p')
+      .leftJoin(Task, 't', 't.projectId = p.id')
+      .select('p.id', 'id')
+      .addSelect('p.name', 'name')
+      .addSelect('p.ownerId', 'ownerId')
+      .addSelect('p.archivedAt', 'archivedAt')
+      .addSelect('COUNT(t.id)', 'taskCount')
+      .where('p.ownerId = :ownerId', { ownerId })
+      .andWhere(archived ? 'p.archivedAt IS NOT NULL' : 'p.archivedAt IS NULL')
+      .groupBy('p.id')
+      .orderBy('p.id', 'ASC')
+      .getRawMany();
+    return rows.map(row => ({
+      id: Number(row.id),
+      name: row.name,
+      ownerId: Number(row.ownerId),
+      archivedAt: row.archivedAt ? new Date(row.archivedAt) : null,
+      taskCount: Number(row.taskCount),
+    }));
   }
 
   createProject(ownerId: number, dto: ProjectInput) {
@@ -58,15 +80,38 @@ export class BoardService {
   }
 
   async updateProject(ownerId: number, id: number, dto: ProjectInput) {
-    return this.projects.save(Object.assign(await this.project(ownerId, id), dto));
+    const project = await this.project(ownerId, id);
+    this.ensureWritable(project);
+    return this.projects.save(Object.assign(project, dto));
   }
 
   async deleteProject(ownerId: number, id: number) {
-    await this.projects.remove(await this.project(ownerId, id));
+    const project = await this.project(ownerId, id);
+    this.ensureWritable(project);
+    await this.projects.remove(project);
+  }
+
+  async archiveProject(ownerId: number, id: number) {
+    await this.projects.createQueryBuilder()
+      .update(Project)
+      .set({ archivedAt: () => 'COALESCE("archivedAt", CURRENT_TIMESTAMP)' })
+      .where('id = :id AND "ownerId" = :ownerId', { id, ownerId })
+      .execute();
+    return this.project(ownerId, id);
+  }
+
+  async unarchiveProject(ownerId: number, id: number) {
+    await this.projects.createQueryBuilder()
+      .update(Project)
+      .set({ archivedAt: null })
+      .where('id = :id AND "ownerId" = :ownerId', { id, ownerId })
+      .execute();
+    return this.project(ownerId, id);
   }
 
   async createTask(ownerId: number, dto: TaskInput) {
-    await this.project(ownerId, dto.projectId);
+    const project = await this.project(ownerId, dto.projectId);
+    this.ensureWritable(project);
     if (dto.status !== undefined && dto.status !== 'todo') {
       throw new ConflictException('Tasks must start in todo');
     }
@@ -76,6 +121,7 @@ export class BoardService {
 
   async updateTask(ownerId: number, id: number, dto: TaskPatch) {
     const task = await this.task(ownerId, id);
+    this.ensureWritable(await this.taskProject(ownerId, task.projectId));
     if (dto.status !== undefined && dto.status !== task.status &&
         !adjacentStatus(task.status, dto.status)) {
       throw new ConflictException('Invalid status transition');
@@ -85,7 +131,9 @@ export class BoardService {
   }
 
   async deleteTask(ownerId: number, id: number) {
-    await this.tasks.remove(await this.task(ownerId, id));
+    const task = await this.task(ownerId, id);
+    this.ensureWritable(await this.taskProject(ownerId, task.projectId));
+    await this.tasks.remove(task);
   }
 
   async listTasks(ownerId: number, query: PageQuery, projectId?: number) {

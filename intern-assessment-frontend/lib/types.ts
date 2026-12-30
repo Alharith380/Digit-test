@@ -2,6 +2,7 @@ export interface Project {
   id: number;
   name: string;
   taskCount: number;
+  archivedAt: string | null;
 }
 export interface TaskInput {
   title: string;

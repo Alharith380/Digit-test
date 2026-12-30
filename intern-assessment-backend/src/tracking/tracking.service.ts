@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { BoardService } from '../board/board.service';
@@ -23,7 +23,7 @@ export class TrackingService {
 
   private async accessibleTask(userId: number, id: number) {
     const task = await this.tasks.createQueryBuilder('t')
-      .innerJoin('t.project', 'p')
+      .innerJoinAndSelect('t.project', 'p')
       .where('t.id = :id', { id })
       .andWhere(qb => {
         const membership = qb.subQuery().select('1').from(Task, 'other')
@@ -34,8 +34,14 @@ export class TrackingService {
     return task;
   }
 
+  private async ensureEntryTaskWritable(taskId: number) {
+    const task = await this.tasks.findOne({ where: { id: taskId }, relations: { project: true } });
+    if (task?.project?.archivedAt) throw new ConflictException('Project is archived');
+  }
+
   async add(employeeId: number, taskId: number, dto: EntryInput) {
-    await this.accessibleTask(employeeId, taskId);
+    const task = await this.accessibleTask(employeeId, taskId);
+    if (task.project.archivedAt) throw new ConflictException('Project is archived');
     const startedAt = new Date(dto.startedAt);
     const endedAt = new Date(dto.endedAt);
     return this.entries.save({ employeeId, taskId, startedAt, endedAt, hours: duration(startedAt, endedAt),
@@ -52,6 +58,8 @@ export class TrackingService {
       const entry = await manager.findOne(TimeEntry, { where: { id, employeeId, deletedAt: IsNull() },
         lock: { mode: 'pessimistic_write' } });
       if (!entry) throw new NotFoundException('Entry unavailable');
+      const task = await manager.findOne(Task, { where: { id: entry.taskId }, relations: { project: true } });
+      if (task?.project?.archivedAt) throw new ConflictException('Project is archived');
       if (dto.startedAt) entry.startedAt = new Date(dto.startedAt);
       if (dto.endedAt) entry.endedAt = new Date(dto.endedAt);
       if (dto.note !== undefined) entry.note = dto.note;
@@ -61,6 +69,9 @@ export class TrackingService {
   }
 
   async remove(employeeId: number, id: number) {
+    const entry = await this.entries.findOneBy({ id, employeeId, deletedAt: IsNull() });
+    if (!entry) throw new NotFoundException('Entry unavailable');
+    await this.ensureEntryTaskWritable(entry.taskId);
     const result = await this.entries.update({ id, employeeId, deletedAt: IsNull() }, { deletedAt: new Date() });
     if (!result.affected) throw new NotFoundException('Entry unavailable');
   }

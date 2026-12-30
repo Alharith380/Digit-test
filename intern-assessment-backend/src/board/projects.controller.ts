@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { Actor, Identity } from '../auth/identity';
-import { PageQuery, ProjectInput } from './board.dto';
+import { PageQuery, ProjectInput, ProjectListQuery } from './board.dto';
 import { BoardService } from './board.service';
 
 @Controller('projects')
@@ -8,8 +8,8 @@ export class ProjectsController {
   constructor(private readonly board: BoardService) {}
 
   @Get()
-  list(@Actor() user: Identity) {
-    return this.board.listProjects(user.sub);
+  list(@Actor() user: Identity, @Query() query: ProjectListQuery) {
+    return this.board.listProjects(user.sub, query.archived);
   }
 
   @Post()
@@ -30,6 +30,16 @@ export class ProjectsController {
   @Delete(':id') @HttpCode(204)
   remove(@Actor() user: Identity, @Param('id', ParseIntPipe) id: number) {
     return this.board.deleteProject(user.sub, id);
+  }
+
+  @Post(':id/archive') @HttpCode(200)
+  archive(@Actor() user: Identity, @Param('id', ParseIntPipe) id: number) {
+    return this.board.archiveProject(user.sub, id);
+  }
+
+  @Post(':id/unarchive') @HttpCode(200)
+  unarchive(@Actor() user: Identity, @Param('id', ParseIntPipe) id: number) {
+    return this.board.unarchiveProject(user.sub, id);
   }
 
   @Get(':id/tasks')

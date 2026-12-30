@@ -7,7 +7,9 @@ import { EntryDialog, type EntryInput } from "./entry-dialog";
 import { Badge, Button, Card, Table } from "./ui/base";
 import { notify } from "./ui/toast";
 
-export function TaskPanel({ task, close, changed }: { task: Task; close: () => void; changed: () => void }) {
+export function TaskPanel({ task, readOnly = false, close, changed }: {
+  task: Task; readOnly?: boolean; close: () => void; changed: () => void;
+}) {
   const [rows, setRows] = useState<Entry[]>([]);
   const [summary, setSummary] = useState<Summary>();
   const [editor, setEditor] = useState<Entry | "new">();
@@ -23,6 +25,7 @@ export function TaskPanel({ task, close, changed }: { task: Task; close: () => v
   }, [task.id, revision]);
   const ordered = [...rows].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
   async function save(input: EntryInput) {
+    if (readOnly) return;
     const existing = editor === "new" ? undefined : editor;
     const before = rows;
     const draft: Entry = { ...input, id: existing?.id ?? -1,
@@ -38,6 +41,7 @@ export function TaskPanel({ task, close, changed }: { task: Task; close: () => v
     } catch (error) { setRows(before); setBusy(false); notify(error); }
   }
   async function remove(entry: Entry) {
+    if (readOnly) return;
     const before = rows;
     setBusy(true);
     setRows(rows.filter(row => row.id !== entry.id));
@@ -52,13 +56,15 @@ export function TaskPanel({ task, close, changed }: { task: Task; close: () => v
         ["Remaining", summary.remainingHours]].map(([label, amount]) =>
         <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="font-semibold">{amount ?? "—"} h</dd></div>)}
     </dl>}
-    <div className="row justify-between"><h2>Time entries</h2><Button disabled={busy} onClick={() => setEditor("new")}>Log time</Button></div>
+    <div className="row justify-between"><h2>Time entries</h2>
+      {!readOnly && <Button disabled={busy} onClick={() => setEditor("new")}>Log time</Button>}</div>
     <Table heads={["Started", "Ended", "Hours", "Note", "Actions"]}>{ordered.map((entry, index) => <tr key={entry.id}>
       <td>{new Date(entry.startedAt).toLocaleString()} {index === 0 && <Badge>Latest entry</Badge>}</td>
       <td>{new Date(entry.endedAt).toLocaleString()}</td><td>{hours(entry.startedAt, entry.endedAt).toFixed(2)}</td><td>{entry.note}</td>
-      <td><div className="row"><button disabled={busy} className="link" onClick={() => setEditor(entry)}>Edit</button>
-        <button disabled={busy} className="link" onClick={() => remove(entry)}>Delete</button></div></td>
+      <td>{readOnly ? <span className="text-slate-500">—</span> : <div className="row">
+        <button disabled={busy} className="link" onClick={() => setEditor(entry)}>Edit</button>
+        <button disabled={busy} className="link" onClick={() => remove(entry)}>Delete</button></div>}</td>
     </tr>)}</Table>
-    {editor && <EntryDialog entry={editor === "new" ? undefined : editor} close={() => setEditor(undefined)} save={save} />}
+    {editor && !readOnly && <EntryDialog entry={editor === "new" ? undefined : editor} close={() => setEditor(undefined)} save={save} />}
   </Card>;
 }

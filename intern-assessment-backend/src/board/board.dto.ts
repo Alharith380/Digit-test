@@ -1,5 +1,5 @@
-import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Max, Min, ValidateIf } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Max, Min, ValidateIf } from 'class-validator';
 import { OmitType, PartialType } from '@nestjs/mapped-types';
 
 export const TASK_STATUSES = ['todo', 'in_progress', 'done'];
@@ -20,6 +20,12 @@ export class TaskInput {
 
 
 export class TaskPatch extends PartialType(OmitType(TaskInput, ['projectId']), { skipNullProperties: false }) {}
+
+export class ProjectListQuery {
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' ? true : value === 'false' ? false : value)
+  @IsBoolean() archived = false;
+}
 
 export class PageQuery {
   @Type(() => Number) @IsInt() @Min(1) @Max(1000000) page = 1;

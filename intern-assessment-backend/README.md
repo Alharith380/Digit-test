@@ -48,8 +48,9 @@ curl -s http://localhost:3000/auth/login -H 'Content-Type: application/json' \
 | Method | Path | Input or result |
 | --- | --- | --- |
 | POST | /auth/register, /auth/login | JSON body with email and password. New accounts have the employee role. |
-| GET, POST | /projects | List owned projects with task counts, or create one with a name. |
+| GET, POST | /projects | List owned projects with task counts, or create one with a name. Pass archived=true for archived projects; archived=false or omitted returns active projects. |
 | GET, PATCH, DELETE | /projects/:id | Read, rename or delete a project and its tasks. |
+| POST | /projects/:id/archive, /projects/:id/unarchive | Archive or restore an owned project and return it with 200. |
 | GET, POST | /tasks | List tasks in owned projects, or create a task with projectId and title. |
 | GET, PATCH, DELETE | /tasks/:id | Read, edit or remove a task. Editable fields include title, status, priority, estimatedHours and assigneeId. |
 | GET | /projects/:id/tasks | Query by page, limit, status and search. Returns items, total, page and limit. |
@@ -65,6 +66,8 @@ curl -s http://localhost:3000/auth/login -H 'Content-Type: application/json' \
 The board belongs to the project owner. Owners and employees assigned to any task in the project can access task time tracking. Project summaries belong to the owner. Time-entry timestamps use ISO 8601 with an explicit UTC offset or Z. Task priority accepts low, normal and high. Task lists default to 20 items per page and accept up to 100.
 
 New tasks always start in `todo`. A task can stay in its current status or move one step between adjacent statuses (`todo` and `in_progress`, or `in_progress` and `done`), including returning to the previous status. Skipping a status in either direction, and creating a task as `in_progress` or `done`, return 409 Conflict. Unknown status values return 400.
+
+Archived projects are read-only. Renaming or deleting the project, creating, editing or deleting its tasks, and creating, editing or deleting its time entries return 409 Conflict; reads remain available. Unarchive the project first to make changes again. Archive and unarchive are owner-only and idempotent, and repeating archive preserves the original `archivedAt`. Invalid `archived` list values return 400.
 
 ## Test
 
