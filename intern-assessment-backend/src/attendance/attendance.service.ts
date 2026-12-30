@@ -43,9 +43,19 @@ export class AttendanceService {
       .andWhere("a.workDate >= CAST(:start AS date) AND a.workDate < CAST(:start AS date) + interval '1 month'",
         { start: month + '-01' }).getMany();
     const daysWorked = new Set(rows.map(row => row.workDate)).size;
-    const totalHours = rows.reduce((sum, row) =>
-      sum + (row.clockOut ? (row.clockOut.getTime() - row.clockIn.getTime()) / 3600000 : 0), 0);
-    return { month, daysWorked, totalHours, overtimeHours: totalHours - 8 * daysWorked };
+    const dayHours = new Map<string, number>();
+    for (const row of rows) {
+      if (!row.clockOut) continue;
+      const hours = (row.clockOut.getTime() - row.clockIn.getTime()) / 3600000;
+      dayHours.set(row.workDate, (dayHours.get(row.workDate) ?? 0) + hours);
+    }
+    let totalHours = 0;
+    let overtimeHours = 0;
+    for (const hours of dayHours.values()) {
+      totalHours += hours;
+      overtimeHours += Math.max(0, hours - 8);
+    }
+    return { month, daysWorked, totalHours, overtimeHours };
   }
 
   team(date = today()) {
