@@ -94,3 +94,34 @@ test('seeded workspaces and project membership', async () => {
   const summary = await request('GET', taskPath + '/time-summary', 200, employee);
   assert.equal(summary.taskId, task.id);
 });
+
+test('time entries are stored and summarised in hours', async () => {
+  const token = await login('admin@teamboard.test');
+  const project = await request('POST', '/projects', 201, token, { name: 'Hours regression' });
+  const path = '/projects/' + project.id;
+  try {
+    const task = await request('POST', '/tasks', 201, token, {
+      projectId: project.id, title: 'Hour units', estimatedHours: 4,
+    });
+    const taskPath = '/tasks/' + task.id;
+    const entry = await request('POST', taskPath + '/time-entries', 201, token, {
+      startedAt: '2025-03-10T09:00:00Z', endedAt: '2025-03-10T10:00:00Z',
+    });
+    assert.equal(entry.hours, 1);
+    const first = await request('GET', taskPath + '/time-summary', 200, token);
+    assert.equal(first.totalLoggedHours, 1);
+    assert.equal(first.remainingHours, 3);
+    assert.equal(first.entryCount, 1);
+    await request('PATCH', '/time-entries/' + entry.id, 200, token, { endedAt: '2025-03-10T11:00:00Z' });
+    const second = await request('GET', taskPath + '/time-summary', 200, token);
+    assert.equal(second.totalLoggedHours, 2);
+    assert.equal(second.remainingHours, 2);
+    const projectSummary = await request('GET', path + '/time-summary', 200, token);
+    assert.equal(projectSummary.totalLoggedHours, 2);
+    assert.equal(projectSummary.perDay.length, 1);
+    assert.equal(projectSummary.perDay[0].hours, 2);
+    assert.equal(projectSummary.perEmployee.reduce((sum, row) => sum + row.hours, 0), 2);
+  } finally {
+    await request('DELETE', path, 204, token);
+  }
+});

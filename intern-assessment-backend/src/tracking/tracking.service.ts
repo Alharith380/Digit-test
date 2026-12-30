@@ -5,10 +5,12 @@ import { BoardService } from '../board/board.service';
 import { Task, TimeEntry } from '../db/entities';
 import { EntryInput, EntryPatch } from './tracking.dto';
 
+const MS_PER_HOUR = 3_600_000;
+
 export function duration(start: Date, end: Date) {
   const elapsed = end.getTime() - start.getTime();
   if (!Number.isFinite(elapsed) || elapsed < 0) throw new BadRequestException('Invalid time interval');
-  return elapsed;
+  return elapsed / MS_PER_HOUR;
 }
 
 @Injectable()
