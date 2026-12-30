@@ -28,6 +28,7 @@ export interface Entry {
 export interface Summary {
   estimatedHours: number | null;
   totalLoggedHours: number;
+  remainingHours: number | null;
 }
 export interface Attendance {
   id: number;

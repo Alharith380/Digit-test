@@ -49,7 +49,7 @@ export function TaskPanel({ task, close, changed }: { task: Task; close: () => v
     {description && <p className="whitespace-pre-line text-sm">{description}</p>}
     {summary && <dl className="grid grid-cols-3 gap-3 rounded-lg bg-stone-50 p-4">
       {[["Logged", summary.totalLoggedHours], ["Estimated", summary.estimatedHours],
-        ["Remaining", summary.estimatedHours! - summary.totalLoggedHours]].map(([label, amount]) =>
+        ["Remaining", summary.remainingHours]].map(([label, amount]) =>
         <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="font-semibold">{amount ?? "—"} h</dd></div>)}
     </dl>}
     <div className="row justify-between"><h2>Time entries</h2><Button disabled={busy} onClick={() => setEditor("new")}>Log time</Button></div>
