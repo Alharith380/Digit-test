@@ -7,7 +7,7 @@ import { Button, Input, Textarea } from "./ui/base";
 import { Dialog, Select } from "./ui/controls";
 import { notify } from "./ui/toast";
 
-const statuses: string[] = ["todo", "in_progress", "done", "blocked"];
+const statuses: string[] = ["todo", "in_progress", "done"];
 export function TaskDialog({
   task,
   projectId,

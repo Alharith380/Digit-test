@@ -266,3 +266,33 @@ test('task list filters combine with AND and search matches literally', async ()
     await request('DELETE', path, 204, token);
   }
 });
+
+test('task status accepts only todo, in_progress and done', async () => {
+  const token = await login('admin@teamboard.test');
+  const project = await request('POST', '/projects', 201, token, { name: 'Status validation' });
+  const path = '/projects/' + project.id;
+  try {
+    const tasks = [];
+    for (const status of ['todo', 'in_progress', 'done']) {
+      const task = await request('POST', '/tasks', 201, token, {
+        projectId: project.id, title: 'Status ' + status, status,
+      });
+      assert.equal(task.status, status);
+      tasks.push(task);
+    }
+    for (const status of ['blocked', 'invalid']) {
+      await request('POST', '/tasks', 400, token, {
+        projectId: project.id, title: 'Rejected ' + status, status,
+      });
+    }
+    await request('PATCH', '/tasks/' + tasks[0].id, 400, token, { status: 'blocked' });
+    const updated = await request('PATCH', '/tasks/' + tasks[0].id, 200, token, { status: 'done' });
+    assert.equal(updated.status, 'done');
+    await request('GET', path + '/tasks?status=blocked', 400, token);
+    await request('GET', '/tasks?status=invalid', 400, token);
+    const done = await request('GET', path + '/tasks?status=done', 200, token);
+    assert.deepEqual(done.items.map(row => row.id), [tasks[0].id, tasks[2].id]);
+  } finally {
+    await request('DELETE', path, 204, token);
+  }
+});
