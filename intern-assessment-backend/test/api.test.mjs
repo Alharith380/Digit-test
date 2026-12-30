@@ -156,3 +156,27 @@ test('deleted time entries are excluded from task and project summaries', async 
     await request('DELETE', path, 204, token);
   }
 });
+
+test('project time summary is attributed to the employee who logged the time', async () => {
+  const admin = await login('admin@teamboard.test');
+  const sam = await login('sam@teamboard.test');
+  const projects = await request('GET', '/projects', 200, admin);
+  const portal = projects.find(project => project.name === 'Employee portal');
+  const page = await request('GET', '/projects/' + portal.id + '/tasks?page=1&limit=100', 200, admin);
+  const task = page.items.find(item => item.assigneeId === 2);
+  assert.ok(task);
+  const hoursOf = (summary, id) => summary.perEmployee.find(row => row.employeeId === id)?.hours ?? 0;
+  const before = await request('GET', '/projects/' + portal.id + '/time-summary', 200, admin);
+  const alexBefore = hoursOf(before, 2);
+  const samBefore = hoursOf(before, 3);
+  const entry = await request('POST', '/tasks/' + task.id + '/time-entries', 201, sam, {
+    startedAt: '2025-03-12T09:00:00Z', endedAt: '2025-03-12T10:00:00Z',
+  });
+  try {
+    const after = await request('GET', '/projects/' + portal.id + '/time-summary', 200, admin);
+    assert.equal(hoursOf(after, 3) - samBefore, 1);
+    assert.equal(hoursOf(after, 2) - alexBefore, 0);
+  } finally {
+    await request('DELETE', '/time-entries/' + entry.id, 204, sam);
+  }
+});
