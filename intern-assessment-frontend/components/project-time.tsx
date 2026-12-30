@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Card, Table } from "./ui/base";
+import { EmptyState } from "./ui/empty-state";
 
 type ProjectSummary = {
   totalLoggedHours: number;
@@ -24,7 +25,10 @@ export function ProjectTime({ id, revision }: { id: number; revision: number }) 
       <strong>{summary ? summary.totalLoggedHours.toFixed(2) : "—"} h approved</strong>
       <span className="text-sm text-slate-500">{summary ? summary.pendingHours.toFixed(2) : "—"} h pending</span>
     </div></div>
-    <Table heads={["Employee", "Hours"]}>{summary?.perEmployee.map(row =>
-      <tr key={row.employeeId}><td>Employee #{row.employeeId}</td><td>{row.hours.toFixed(2)}</td></tr>)}</Table>
+    {!summary ? <p className="text-sm text-slate-500">Loading project time…</p>
+      : summary.perEmployee.length === 0 ? <EmptyState title="No approved time yet"
+        description="Approved time entries will appear here by employee." />
+        : <Table heads={["Employee", "Hours"]}>{summary.perEmployee.map(row =>
+          <tr key={row.employeeId}><td>Employee #{row.employeeId}</td><td>{row.hours.toFixed(2)}</td></tr>)}</Table>}
   </Card>;
 }

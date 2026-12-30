@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import type { Project } from "@/lib/types";
 import { Badge, Button, Card } from "@/components/ui/base";
+import { EmptyState } from "@/components/ui/empty-state";
 import { notify } from "@/components/ui/toast";
 
 export default function Projects() {
@@ -32,7 +33,10 @@ export default function Projects() {
           {project.archivedAt && <p className="text-xs text-slate-500">Archived {new Date(project.archivedAt).toLocaleString()}</p>}
         </Card>
       </Link>)}</div>
-    {projects?.length === 0 && <p className="text-sm text-slate-500">
-      {view === "archived" ? "No archived projects." : "No active projects."}</p>}
+    {projects?.length === 0 && <EmptyState
+      title={view === "archived" ? "No archived projects" : "No active projects"}
+      description={view === "archived"
+        ? "Projects you archive will be kept here for reference."
+        : "Projects you own will appear here once they are created."} />}
   </>;
 }

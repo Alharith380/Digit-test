@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { useBoard } from "@/lib/store";
 import type { Page, Project, Task, User } from "@/lib/types";
 import { Badge, Button, Card, Input, Table } from "@/components/ui/base";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Dialog } from "@/components/ui/controls";
 import { TaskDialog } from "@/components/task-dialog";
 import { TaskPanel } from "@/components/task-panel";
@@ -34,6 +35,7 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
   const [users, setUsers] = useState<User[]>([]);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
+  const [loadingTasks, setLoadingTasks] = useState(true);
   const [search, setSearch] = useState("");
   const [revision, setRevision] = useState(0);
   const [editor, setEditor] = useState<Task | "new">();
@@ -59,11 +61,14 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
   useEffect(() => {
     const controller = new AbortController();
     const { setTasks } = useBoard.getState();
+    setLoadingTasks(true);
     setTasks([]);
     const query = new URLSearchParams({ page: String(page), limit: String(limit) });
     if (search) query.set("search", search);
     api<Page<Task>>(`/projects/${id}/tasks?${query}`, "GET", undefined, controller.signal)
-      .then(result => { setTasks(result.items); setTotal(result.total); }).catch(() => {});
+      .then(result => { setTasks(result.items); setTotal(result.total); })
+      .catch(() => {})
+      .finally(() => { if (!controller.signal.aborted) setLoadingTasks(false); });
     return () => controller.abort();
   }, [id, page, search, revision]);
   async function move(task: Task, status: string) {
@@ -102,19 +107,26 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
         {!readOnly && <Button onClick={() => setEditor("new")}>New task</Button>}</div>
       <Input aria-label="Search tasks" placeholder="Search tasks by title" maxLength={200} value={search}
         onChange={e => { setSearch(e.target.value); setPage(1); }} />
-      <Table heads={["Task", "Status", "Priority", "Assignee", "Actions"]}>{tasks.map(task => <tr key={task.id}>
-        <td><button className="link text-left" onClick={() => setSelected(task)}>{task.title}</button></td>
-        <td><Badge>{task.status.replaceAll("_", " ")}</Badge></td><td>{task.priority}</td>
-        <td><AssigneeCell id={task.assigneeId} users={users} /></td>
-        <td>{readOnly ? <span className="text-slate-500">—</span> : <div className="row">
-          <button className="link" onClick={() => setEditor(task)}>Edit</button>
-          {task.status === "todo" && <button className="link" onClick={() => move(task, "in_progress")}>Start</button>}
-          {task.status === "in_progress" && <>
-            <button className="link" onClick={() => move(task, "done")}>Mark done</button>
-            <button className="link" onClick={() => move(task, "todo")}>Return to todo</button>
-          </>}
-          {task.status === "done" && <button className="link" onClick={() => move(task, "in_progress")}>Reopen</button>}</div>}</td>
-      </tr>)}</Table>
+      {loadingTasks ? <p className="text-sm text-slate-500">Loading tasks…</p>
+        : tasks.length === 0 ? <EmptyState
+          title={search ? "No tasks match your search" : readOnly ? "No tasks in this project" : "No tasks yet"}
+          description={search ? "Try a different title or clear the search to see all tasks."
+            : readOnly ? "This archived project has no tasks." : "Create the first task to start tracking work and time."}
+          action={search ? <Button size="sm" variant="outline" onClick={() => { setSearch(""); setPage(1); }}>
+            Clear search</Button> : undefined} />
+          : <Table heads={["Task", "Status", "Priority", "Assignee", "Actions"]}>{tasks.map(task => <tr key={task.id}>
+            <td><button className="link text-left" onClick={() => setSelected(task)}>{task.title}</button></td>
+            <td><Badge>{task.status.replaceAll("_", " ")}</Badge></td><td>{task.priority}</td>
+            <td><AssigneeCell id={task.assigneeId} users={users} /></td>
+            <td>{readOnly ? <span className="text-slate-500">—</span> : <div className="row">
+              <button className="link" onClick={() => setEditor(task)}>Edit</button>
+              {task.status === "todo" && <button className="link" onClick={() => move(task, "in_progress")}>Start</button>}
+              {task.status === "in_progress" && <>
+                <button className="link" onClick={() => move(task, "done")}>Mark done</button>
+                <button className="link" onClick={() => move(task, "todo")}>Return to todo</button>
+              </>}
+              {task.status === "done" && <button className="link" onClick={() => move(task, "in_progress")}>Reopen</button>}</div>}</td>
+          </tr>)}</Table>}
       <div className="row justify-end"><Button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button>
         <span className="text-sm">Page {page} of {Math.max(1, Math.ceil(total / limit))}</span>
         <Button disabled={page * limit >= total} onClick={() => setPage(page + 1)}>Next</Button></div>

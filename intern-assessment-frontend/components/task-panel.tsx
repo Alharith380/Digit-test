@@ -5,6 +5,7 @@ import { useBoard } from "@/lib/store";
 import { hours, type Entry, type Summary, type Task } from "@/lib/types";
 import { EntryDialog, type EntryInput } from "./entry-dialog";
 import { Badge, Button, Card, Table, Textarea } from "./ui/base";
+import { EmptyState } from "./ui/empty-state";
 import { Dialog } from "./ui/controls";
 import { notify } from "./ui/toast";
 
@@ -108,29 +109,32 @@ export function TaskPanel({ task, readOnly = false, canReview = false, close, ch
     </dl>}
     <div className="row justify-between"><h2>Time entries</h2>
       {!readOnly && <Button disabled={busy} onClick={() => setEditor("new")}>Log time</Button>}</div>
-    <Table heads={heads}>{ordered.map((entry, index) => <tr key={entry.id}>
-      {canReview && <td>Employee #{entry.employeeId}</td>}
-      <td>{new Date(entry.startedAt).toLocaleString()} {index === 0 && <Badge>Latest entry</Badge>}</td>
-      <td>{new Date(entry.endedAt).toLocaleString()}</td>
-      <td>{hours(entry.startedAt, entry.endedAt).toFixed(2)}</td><td>{entry.note}</td>
-      <td><Badge variant={entry.status === "approved" ? "default" : entry.status === "rejected" ? "destructive" : "secondary"}>
-        {entry.status[0].toUpperCase() + entry.status.slice(1)}</Badge>
-        {entry.reviewNote && <p className="mt-1 text-xs text-slate-500">
-          {entry.status === "rejected" ? "Reason" : "Review note"}: {entry.reviewNote}</p>}</td>
-      <td>{readOnly ? <span className="text-slate-500">—</span> : <div className="row flex-wrap">
-        {entry.employeeId === employeeId && (entry.status === "approved"
-          ? <span className="text-slate-500">Locked</span>
-          : <>
-            <button disabled={busy} className="link" onClick={() => setEditor(entry)}>Edit</button>
-            <button disabled={busy} className="link" onClick={() => remove(entry)}>Delete</button>
-          </>)}
-        {canReview && <>
-          <button disabled={busy} className="link" onClick={() => setReview({ entry, decision: "approved" })}>Approve</button>
-          <button disabled={busy} className="link" onClick={() => setReview({ entry, decision: "rejected" })}>Reject</button>
-        </>}
-        {entry.employeeId !== employeeId && !canReview && <span className="text-slate-500">—</span>}
-      </div>}</td>
-    </tr>)}</Table>
+    {ordered.length === 0 ? busy ? <p className="text-sm text-slate-500">Loading time entries…</p>
+      : <EmptyState title="No time entries yet"
+        description={readOnly ? "This task has no time entries." : "Use Log time to record work against this task."} />
+      : <Table heads={heads}>{ordered.map((entry, index) => <tr key={entry.id}>
+        {canReview && <td>Employee #{entry.employeeId}</td>}
+        <td>{new Date(entry.startedAt).toLocaleString()} {index === 0 && <Badge>Latest entry</Badge>}</td>
+        <td>{new Date(entry.endedAt).toLocaleString()}</td>
+        <td>{hours(entry.startedAt, entry.endedAt).toFixed(2)}</td><td>{entry.note}</td>
+        <td><Badge variant={entry.status === "approved" ? "default" : entry.status === "rejected" ? "destructive" : "secondary"}>
+          {entry.status[0].toUpperCase() + entry.status.slice(1)}</Badge>
+          {entry.reviewNote && <p className="mt-1 text-xs text-slate-500">
+            {entry.status === "rejected" ? "Reason" : "Review note"}: {entry.reviewNote}</p>}</td>
+        <td>{readOnly ? <span className="text-slate-500">—</span> : <div className="row flex-wrap">
+          {entry.employeeId === employeeId && (entry.status === "approved"
+            ? <span className="text-slate-500">Locked</span>
+            : <>
+              <button disabled={busy} className="link" onClick={() => setEditor(entry)}>Edit</button>
+              <button disabled={busy} className="link" onClick={() => remove(entry)}>Delete</button>
+            </>)}
+          {canReview && <>
+            <button disabled={busy} className="link" onClick={() => setReview({ entry, decision: "approved" })}>Approve</button>
+            <button disabled={busy} className="link" onClick={() => setReview({ entry, decision: "rejected" })}>Reject</button>
+          </>}
+          {entry.employeeId !== employeeId && !canReview && <span className="text-slate-500">—</span>}
+        </div>}</td>
+      </tr>)}</Table>}
     {editor && !readOnly && <EntryDialog entry={editor === "new" ? undefined : editor} close={() => setEditor(undefined)} save={save} />}
     {review && <ReviewDialog entry={review.entry} decision={review.decision}
       close={() => setReview(undefined)} save={note => decide(review.decision, review.entry, note)} />}

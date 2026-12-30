@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, attendance } from "@/lib/api";
 import { hours, localDay, type AttendanceCorrection } from "@/lib/types";
 import { Badge, Button, Card, Input, Table, Textarea } from "./ui/base";
+import { EmptyState } from "./ui/empty-state";
 import { Dialog } from "./ui/controls";
 import { notify } from "./ui/toast";
 
@@ -15,11 +16,13 @@ function latestCorrection(row: RecordRow): AttendanceCorrection | undefined {
   return (row.corrections ?? []).reduce<AttendanceCorrection | undefined>(
     (latest, correction) => (!latest || correction.id > latest.id ? correction : latest), undefined);
 }
-function Records({ rows, team = false, onCorrect }: {
+function Records({ rows, team = false, onCorrect, emptyTitle, emptyDescription }: {
   rows: RecordRow[]; team?: boolean; onCorrect?: (row: RecordRow) => void;
+  emptyTitle: string; emptyDescription: string;
 }) {
   const heads = [...(team ? ["Employee"] : []), "Date", "Clock in", "Clock out", "Hours",
     ...(onCorrect ? ["Actions"] : [])];
+  if (rows.length === 0) return <EmptyState title={emptyTitle} description={emptyDescription} />;
   return <Table heads={heads}>{rows.map(row => {
     const correction = latestCorrection(row);
     return <tr key={row.id}>
@@ -126,7 +129,10 @@ export function MyAttendance() {
       <Button disabled={busy || loading || !open} onClick={() => clock("clock-out")}>Clock Out</Button></div></div>
     <div className="row"><label>From<Input type="date" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></label>
       <label>To<Input type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></label></div>
-    {filtered.loading ? <p>Loading records…</p> : <Records rows={filtered.rows} />}
+    {filtered.loading ? <p>Loading records…</p> : <Records rows={filtered.rows}
+      emptyTitle={from || to ? "No matching records" : "No attendance yet"}
+      emptyDescription={from || to ? "Try widening or clearing the date range."
+        : "Clock in to start your first attendance record."} />}
   </Card><Card><div className="row justify-between"><h2>Monthly summary</h2>
     <Input aria-label="Summary month" className="field w-auto" type="month" value={month} onChange={e => { if (e.target.value) setMonth(e.target.value); }} /></div>
     <div className="row"><strong>{summary ? summary.totalHours.toFixed(2) : "—"} hours</strong>
@@ -141,7 +147,8 @@ export function TeamAttendance() {
   const { rows, loading } = useRecords("/attendance/team?date=" + date, revision);
   return <><Card><div className="row justify-between"><h2>Team records</h2>
     <label>Work date<Input type="date" value={date} onChange={e => { if (e.target.value) setDate(e.target.value); }} /></label></div>
-    {loading ? <p>Loading records…</p> : <Records rows={rows} team onCorrect={setEditing} />}
+    {loading ? <p>Loading records…</p> : <Records rows={rows} team onCorrect={setEditing}
+      emptyTitle="No team records" emptyDescription="No attendance records were found for the selected date." />}
   </Card>
     {editing && <CorrectionDialog row={editing} close={() => setEditing(undefined)}
       saved={() => setRevision(n => n + 1)} />}</>;
