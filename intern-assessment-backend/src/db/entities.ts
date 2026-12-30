@@ -1,4 +1,4 @@
-import { Column, Entity, Index, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
 
 @Entity()
 export class User {
@@ -41,6 +41,24 @@ export class Attendance {
   @Column({ type: 'date' }) workDate: string;
   @Column({ type: 'timestamptz' }) clockIn: Date;
   @Column({ type: 'timestamptz', nullable: true }) clockOut: Date | null;
+  @OneToMany(() => AttendanceCorrection, correction => correction.attendance)
+  corrections: AttendanceCorrection[];
+}
+
+@Entity('attendance_corrections')
+export class AttendanceCorrection {
+  @PrimaryGeneratedColumn() id: number;
+  @Index() @Column() attendanceId: number;
+  @ManyToOne(() => Attendance, attendance => attendance.corrections, { nullable: false, onDelete: 'CASCADE' })
+  attendance: Attendance;
+  @Column({ type: 'timestamptz', nullable: true }) oldClockOut: Date | null;
+  @Column({ type: 'timestamptz' }) newClockOut: Date;
+  @Column({ length: 1000 }) reason: string;
+  @Column() correctedBy: number;
+  @ManyToOne(() => User, { nullable: false })
+  @JoinColumn({ name: 'correctedBy' })
+  correctedByUser: User;
+  @Column({ type: 'timestamptz' }) correctedAt: Date;
 }
 
 @Entity()

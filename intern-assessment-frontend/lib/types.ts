@@ -31,12 +31,22 @@ export interface Summary {
   totalLoggedHours: number;
   remainingHours: number | null;
 }
+export interface AttendanceCorrection {
+  id: number;
+  attendanceId: number;
+  oldClockOut: string | null;
+  newClockOut: string;
+  reason: string;
+  correctedBy: number;
+  correctedAt: string;
+}
 export interface Attendance {
   id: number;
   employeeId: number;
   workDate: string;
   clockIn: string;
   clockOut: string | null;
+  corrections: AttendanceCorrection[];
 }
 export const hours = (start: string, end: string) => (Date.parse(end) - Date.parse(start)) / 3600000;
 export const localDay = (d: Date) => new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);

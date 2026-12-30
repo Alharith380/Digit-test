@@ -31,7 +31,7 @@ Set `NEXT_PUBLIC_API_URL` in `.env.local` to the NestJS base URL reachable from 
 - **Task time** opens from a task title. The detail panel shows logged, estimated and remaining hours, plus manual time entries with edit and delete controls.
 - **Project time** shows total logged hours and the employee breakdown across the whole project.
 - **My Attendance** includes clock controls, date-range filters and a monthly summary with a selectable month.
-- **Team** lets administrators select a work date and review employee records.
+- **Team** lets administrators select a work date, review employee records and correct a clock-out with a required reason, including closing an open record. Corrected records show a Corrected badge with the original clock-out time and reason in both My Attendance and Team.
 
 The fetch client attaches the signed-in user's bearer token. Zustand persists the session and selected attendance tab. UI primitives live in `components/ui`, with Tailwind styles and Radix dialogs, selects, tabs and notifications.
 

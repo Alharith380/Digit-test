@@ -1,11 +1,18 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
-import { Attendance } from '../db/entities';
-import { RangeQuery } from './attendance.dto';
+import { Attendance, AttendanceCorrection } from '../db/entities';
+import { CorrectionInput, RangeQuery } from './attendance.dto';
 
 function today(now = new Date()) {
   return now.toISOString().slice(0, 10);
+}
+
+function withCorrections(records: Attendance[]) {
+  return records.map(record => ({
+    ...record,
+    corrections: (record.corrections ?? []).slice().sort((a, b) => a.id - b.id),
+  }));
 }
 
 @Injectable()
@@ -34,7 +41,49 @@ export class AttendanceService {
     const qb = this.records.createQueryBuilder('a').where('a.employeeId = :employeeId', { employeeId });
     if (from) qb.andWhere('a.workDate >= :from', { from });
     if (to) qb.andWhere('a.workDate <= :to', { to });
-    return qb.orderBy('a.clockIn', 'DESC').getMany();
+    return qb.leftJoinAndSelect('a.corrections', 'c')
+      .orderBy('a.clockIn', 'DESC').addOrderBy('c.id', 'ASC').getMany()
+      .then(rows => withCorrections(rows));
+  }
+
+  async correct(adminId: number, id: number, dto: CorrectionInput) {
+    const newClockOut = new Date(dto.clockOut);
+    return this.records.manager.transaction(async manager => {
+      const record = await manager.findOne(Attendance, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!record) throw new NotFoundException('Attendance record unavailable');
+      if (newClockOut.getTime() < record.clockIn.getTime()) {
+        throw new BadRequestException('Clock out cannot be before clock in');
+      }
+      if (newClockOut.getTime() > Date.now()) {
+        throw new BadRequestException('Clock out cannot be in the future');
+      }
+      if (record.clockOut && record.clockOut.getTime() === newClockOut.getTime()) {
+        throw new BadRequestException('Clock out is unchanged');
+      }
+      const overlap = await manager.createQueryBuilder(Attendance, 'other')
+        .where('other.employeeId = :employeeId', { employeeId: record.employeeId })
+        .andWhere('other.id != :id', { id })
+        .andWhere('other.clockIn < :newClockOut', { newClockOut })
+        .andWhere('(other.clockOut IS NULL OR other.clockOut > :clockIn)', { clockIn: record.clockIn })
+        .getOne();
+      if (overlap) throw new ConflictException('Clock out overlaps another attendance record');
+      const oldClockOut = record.clockOut;
+      record.clockOut = newClockOut;
+      await manager.save(record);
+      await manager.save(manager.create(AttendanceCorrection, {
+        attendanceId: record.id,
+        oldClockOut,
+        newClockOut,
+        reason: dto.reason,
+        correctedBy: adminId,
+        correctedAt: new Date(),
+      }));
+      const updated = await manager.findOne(Attendance, { where: { id }, relations: { corrections: true } });
+      return withCorrections([updated!])[0];
+    });
   }
 
   async summary(employeeId: number, month: string) {
@@ -59,6 +108,11 @@ export class AttendanceService {
   }
 
   team(date = today()) {
-    return this.records.find({ where: { workDate: date }, order: { employeeId: 'ASC', clockIn: 'ASC' } });
+    return this.records.createQueryBuilder('a')
+      .leftJoinAndSelect('a.corrections', 'c')
+      .where('a.workDate = :date', { date })
+      .orderBy('a.employeeId', 'ASC').addOrderBy('a.clockIn', 'ASC').addOrderBy('c.id', 'ASC')
+      .getMany()
+      .then(rows => withCorrections(rows));
   }
 }

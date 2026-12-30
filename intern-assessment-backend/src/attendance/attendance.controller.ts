@@ -1,6 +1,6 @@
-import { Controller, ForbiddenException, Get, Post, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
 import { Actor, Identity } from '../auth/identity';
-import { DayQuery, MonthQuery, RangeQuery } from './attendance.dto';
+import { CorrectionInput, DayQuery, MonthQuery, RangeQuery } from './attendance.dto';
 import { AttendanceService } from './attendance.service';
 
 @Controller('attendance')
@@ -31,5 +31,11 @@ export class AttendanceController {
   team(@Actor() user: Identity, @Query() query: DayQuery) {
     if (user.role !== 'admin') throw new ForbiddenException();
     return this.attendance.team(query.date);
+  }
+
+  @Post(':id/corrections')
+  correct(@Actor() user: Identity, @Param('id', ParseIntPipe) id: number, @Body() dto: CorrectionInput) {
+    if (user.role !== 'admin') throw new ForbiddenException();
+    return this.attendance.correct(user.sub, id, dto);
   }
 }

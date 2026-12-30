@@ -58,6 +58,7 @@ curl -s http://localhost:3000/auth/login -H 'Content-Type: application/json' \
 | GET | /attendance/me | Personal records with optional from and to dates in YYYY-MM-DD format. |
 | GET | /attendance/summary | Supply month as YYYY-MM for days worked, total hours and overtime. |
 | GET | /attendance/team | Admin view for an optional date in YYYY-MM-DD format. Defaults to today. |
+| POST | /attendance/:id/corrections | Admin-only clock-out correction with a required reason; closes open records too. Attendance lists include each record's corrections. |
 | POST, GET | /tasks/:id/time-entries | Log startedAt, endedAt and an optional note, or list the task's entries. |
 | PATCH, DELETE | /time-entries/:id | Change timestamps or note, or remove your own entry. |
 | GET | /tasks/:id/time-summary | Estimated, logged and remaining hours, plus entry count. |
@@ -68,6 +69,8 @@ The board belongs to the project owner. Owners and employees assigned to any tas
 New tasks always start in `todo`. A task can stay in its current status or move one step between adjacent statuses (`todo` and `in_progress`, or `in_progress` and `done`), including returning to the previous status. Skipping a status in either direction, and creating a task as `in_progress` or `done`, return 409 Conflict. Unknown status values return 400.
 
 Archived projects are read-only. Renaming or deleting the project, creating, editing or deleting its tasks, and creating, editing or deleting its time entries return 409 Conflict; reads remain available. Unarchive the project first to make changes again. Archive and unarchive are owner-only and idempotent, and repeating archive preserves the original `archivedAt`. Invalid `archived` list values return 400.
+
+Attendance corrections only change `clockOut` and keep a separate audit row in `attendance_corrections` with the old value, new value, reason, admin id and timestamp. The attendance update and audit row are saved in one transaction with a row lock. A reason is required; corrections before `clockIn`, in the future, equal to the current `clockOut`, or overlapping another session of the same employee are rejected (400, or 409 for overlap). Non-admin users receive 403 and missing records 404. `GET /attendance/me` and `GET /attendance/team` include a `corrections` array per record.
 
 ## Test
 
