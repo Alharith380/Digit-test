@@ -10,6 +10,13 @@ import { Dialog } from "./ui/controls";
 import { notify } from "./ui/toast";
 
 type Decision = "approved" | "rejected";
+function formatElapsed(ms: number) {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600).toString().padStart(2, "0");
+  const minutes = Math.floor((totalSeconds % 3600) / 60).toString().padStart(2, "0");
+  const seconds = (totalSeconds % 60).toString().padStart(2, "0");
+  return `${hours}:${minutes}:${seconds}`;
+}
 function ReviewDialog({ entry, decision, close, save }: {
   entry: Entry; decision: Decision; close: () => void; save: (note: string) => void;
 }) {
@@ -44,8 +51,12 @@ export function TaskPanel({ task, readOnly = false, canReview = false, close, ch
   const [review, setReview] = useState<{ entry: Entry; decision: Decision }>();
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(true);
+  const [timerStart, setTimerStart] = useState<string | null>(null);
+  const [timerBusy, setTimerBusy] = useState(false);
+  const [now, setNow] = useState(0);
   const employeeId = useBoard(s => s.session?.employeeId);
   const description = useBoard(s => s.descriptions[task.id]);
+  const timerKey = employeeId != null ? `teamboard:timer:${employeeId}:${task.id}` : null;
   useEffect(() => {
     let active = true;
     Promise.all([entries(task.id), api<Summary>(`/tasks/${task.id}/time-summary`)])
@@ -53,6 +64,22 @@ export function TaskPanel({ task, readOnly = false, canReview = false, close, ch
       .catch(notify).finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
   }, [task.id, revision]);
+  useEffect(() => {
+    if (!timerKey) { setTimerStart(null); return; }
+    const saved = window.localStorage.getItem(timerKey);
+    if (saved && Number.isFinite(Date.parse(saved))) {
+      setTimerStart(saved);
+      setNow(Date.now());
+    } else {
+      setTimerStart(null);
+    }
+  }, [timerKey]);
+  useEffect(() => {
+    if (!timerStart) return;
+    setNow(Date.now());
+    const handle = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(handle);
+  }, [timerStart]);
   const ordered = [...rows].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
   const heads = [...(canReview ? ["Employee"] : []), "Started", "Ended", "Hours", "Note", "Status", "Actions"];
   async function save(input: EntryInput) {
@@ -87,6 +114,43 @@ export function TaskPanel({ task, readOnly = false, canReview = false, close, ch
       changed();
     } catch (error) { setRows(before); setBusy(false); notify(error); }
   }
+  function startTimer() {
+    if (!timerKey || readOnly || timerStart) return;
+    const startedAt = new Date().toISOString();
+    window.localStorage.setItem(timerKey, startedAt);
+    setNow(Date.now());
+    setTimerStart(startedAt);
+  }
+  async function stopTimer() {
+    if (!timerKey || !timerStart || readOnly || timerBusy) return;
+    const startedAt = timerStart;
+    const endedAt = new Date().toISOString();
+    const before = rows;
+    const input: EntryInput = { startedAt, endedAt, note: "" };
+    const draft: Entry = {
+      ...input, id: -1, taskId: task.id, employeeId: employeeId!,
+      hours: hours(startedAt, endedAt), status: canReview ? "approved" : "pending",
+      reviewedBy: null, reviewedAt: null, reviewNote: null,
+    };
+    setTimerBusy(true);
+    setBusy(true);
+    setRows([...rows, draft]);
+    setTimerStart(null);
+    window.localStorage.removeItem(timerKey);
+    try {
+      await api(`/tasks/${task.id}/time-entries`, "POST", input);
+      setRevision(n => n + 1);
+      changed();
+    } catch (error) {
+      setRows(before);
+      setBusy(false);
+      setTimerStart(startedAt);
+      window.localStorage.setItem(timerKey, startedAt);
+      notify(error);
+    } finally {
+      setTimerBusy(false);
+    }
+  }
   async function decide(decision: Decision, entry: Entry, note: string) {
     const before = rows;
     const reviewNote = note.trim() || null;
@@ -108,7 +172,18 @@ export function TaskPanel({ task, readOnly = false, canReview = false, close, ch
         <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="font-semibold">{amount ?? "—"} h</dd></div>)}
     </dl>}
     <div className="row justify-between"><h2>Time entries</h2>
-      {!readOnly && <Button disabled={busy} onClick={() => setEditor("new")}>Log time</Button>}</div>
+      {!readOnly && <div className="row">
+        {timerStart ? <>
+          <span role="timer" aria-label="Running timer"
+            className="rounded-md bg-teal-50 px-2.5 py-1 font-mono text-sm font-semibold text-teal-900">
+            {formatElapsed(now - Date.parse(timerStart))}
+          </span>
+          <Button size="sm" variant="outline" disabled={timerBusy || busy} onClick={stopTimer}>
+            Stop &amp; save</Button>
+        </> : <Button size="sm" variant="outline" disabled={timerBusy || busy} onClick={startTimer}>
+          Start timer</Button>}
+        <Button disabled={busy || timerBusy} onClick={() => setEditor("new")}>Log time</Button>
+      </div>}</div>
     {ordered.length === 0 ? busy ? <p className="text-sm text-slate-500">Loading time entries…</p>
       : <EmptyState title="No time entries yet"
         description={readOnly ? "This task has no time entries." : "Use Log time to record work against this task."} />
