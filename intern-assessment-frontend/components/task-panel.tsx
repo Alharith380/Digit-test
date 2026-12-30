@@ -21,7 +21,7 @@ export function TaskPanel({ task, close, changed }: { task: Task; close: () => v
       .catch(notify).finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
   }, [task.id, revision]);
-  const actions = [...rows].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+  const ordered = [...rows].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
   async function save(input: EntryInput) {
     const existing = editor === "new" ? undefined : editor;
     const before = rows;
@@ -53,11 +53,11 @@ export function TaskPanel({ task, close, changed }: { task: Task; close: () => v
         <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="font-semibold">{amount ?? "—"} h</dd></div>)}
     </dl>}
     <div className="row justify-between"><h2>Time entries</h2><Button disabled={busy} onClick={() => setEditor("new")}>Log time</Button></div>
-    <Table heads={["Started", "Ended", "Hours", "Note", "Actions"]}>{rows.map((entry, index) => <tr key={entry.id}>
+    <Table heads={["Started", "Ended", "Hours", "Note", "Actions"]}>{ordered.map((entry, index) => <tr key={entry.id}>
       <td>{new Date(entry.startedAt).toLocaleString()} {index === 0 && <Badge>Latest entry</Badge>}</td>
       <td>{new Date(entry.endedAt).toLocaleString()}</td><td>{hours(entry.startedAt, entry.endedAt).toFixed(2)}</td><td>{entry.note}</td>
-      <td><div className="row"><button disabled={busy} className="link" onClick={() => setEditor(actions[index])}>Edit</button>
-        <button disabled={busy} className="link" onClick={() => remove(actions[index])}>Delete</button></div></td>
+      <td><div className="row"><button disabled={busy} className="link" onClick={() => setEditor(entry)}>Edit</button>
+        <button disabled={busy} className="link" onClick={() => remove(entry)}>Delete</button></div></td>
     </tr>)}</Table>
     {editor && <EntryDialog entry={editor === "new" ? undefined : editor} close={() => setEditor(undefined)} save={save} />}
   </Card>;
