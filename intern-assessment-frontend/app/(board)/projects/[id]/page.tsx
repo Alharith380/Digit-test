@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { useBoard } from "@/lib/store";
-import type { Page, Project, Task } from "@/lib/types";
+import type { Page, Project, Task, User } from "@/lib/types";
 import { Badge, Button, Card, Input, Table } from "@/components/ui/base";
 import { Dialog } from "@/components/ui/controls";
 import { TaskDialog } from "@/components/task-dialog";
@@ -12,9 +12,26 @@ import { ProjectTime } from "@/components/project-time";
 import { notify } from "@/components/ui/toast";
 
 const limit = 8;
+function initials(email: string) {
+  const name = email.split("@")[0];
+  const parts = name.split(/[._-]+/).filter(Boolean);
+  return (parts.length > 1 ? parts[0][0] + parts[1][0] : name.slice(0, 2)).toUpperCase();
+}
+function AssigneeCell({ id, users }: { id: number | null; users: User[] }) {
+  if (id === null) return <span className="text-slate-500">Unassigned</span>;
+  const email = users.find(user => user.id === id)?.email ?? `User #${id}`;
+  return <span className="inline-flex items-center gap-2">
+    <span aria-hidden="true" title={email}
+      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-100 text-[11px] font-semibold text-teal-900">
+      {initials(email)}
+    </span>
+    <span>{email}</span>
+  </span>;
+}
 export default function ProjectPage({ params }: { params: { id: string } }) {
   const id = Number(params.id);
   const [project, setProject] = useState<Project>();
+  const [users, setUsers] = useState<User[]>([]);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState("");
@@ -33,6 +50,12 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
     api<Project>(`/projects/${id}`, "GET", undefined, controller.signal).then(setProject).catch(() => {});
     return () => controller.abort();
   }, [id]);
+  useEffect(() => {
+    const controller = new AbortController();
+    api<User[]>("/users", "GET", undefined, controller.signal).then(setUsers)
+      .catch(error => { if (!controller.signal.aborted) notify(error); });
+    return () => controller.abort();
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     const { setTasks } = useBoard.getState();
@@ -79,9 +102,10 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
         {!readOnly && <Button onClick={() => setEditor("new")}>New task</Button>}</div>
       <Input aria-label="Search tasks" placeholder="Search tasks by title" maxLength={200} value={search}
         onChange={e => { setSearch(e.target.value); setPage(1); }} />
-      <Table heads={["Task", "Status", "Priority", "Actions"]}>{tasks.map(task => <tr key={task.id}>
+      <Table heads={["Task", "Status", "Priority", "Assignee", "Actions"]}>{tasks.map(task => <tr key={task.id}>
         <td><button className="link text-left" onClick={() => setSelected(task)}>{task.title}</button></td>
         <td><Badge>{task.status.replaceAll("_", " ")}</Badge></td><td>{task.priority}</td>
+        <td><AssigneeCell id={task.assigneeId} users={users} /></td>
         <td>{readOnly ? <span className="text-slate-500">—</span> : <div className="row">
           <button className="link" onClick={() => setEditor(task)}>Edit</button>
           {task.status === "todo" && <button className="link" onClick={() => move(task, "in_progress")}>Start</button>}
@@ -98,7 +122,8 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
     {selected && <TaskPanel key={selected.id} task={selected} readOnly={readOnly} canReview={canReview}
       close={() => setSelected(undefined)} changed={refresh} />}
     <ProjectTime id={id} revision={revision} />
-    {editor && !readOnly && <TaskDialog task={editor === "new" ? undefined : editor} projectId={id} saved={refresh} close={() => setEditor(undefined)} />}
+    {editor && !readOnly && <TaskDialog task={editor === "new" ? undefined : editor} projectId={id} users={users}
+      saved={refresh} close={() => setEditor(undefined)} />}
     {confirmArchive && <Dialog title="Archive project" close={() => setConfirmArchive(false)}>
       <p className="text-sm text-slate-600">Archived projects become read-only. Unarchive the project to make changes again.</p>
       <div className="row justify-end">

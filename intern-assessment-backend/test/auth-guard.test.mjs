@@ -40,6 +40,19 @@ test('auth guard rejects tokens of deleted users', async () => {
   await request('GET', '/auth/me', 401, user.token);
 });
 
+test('user directory requires authentication and never exposes password hashes', async () => {
+  const user = await registerAndLogin('directory');
+  try {
+    await request('GET', '/users', 401);
+    const users = await request('GET', '/users', 200, user.token);
+    const current = users.find(entry => entry.id === user.id);
+    assert.deepEqual(current, { id: user.id, email: user.email, role: 'employee' });
+    assert.ok(users.every(entry => Object.keys(entry).sort().join(',') === 'email,id,role'));
+  } finally {
+    await withDb(client => client.query('DELETE FROM "user" WHERE id = $1', [user.id]));
+  }
+});
+
 test('auth me returns the current database role for the session token', async () => {
   const user = await registerAndLogin('guard');
   try {

@@ -8,6 +8,7 @@ import { Attendance, AttendanceCorrection, Project, Task, TimeEntry, User } from
 import { AuthController } from './auth/auth.controller';
 import { AuthGuard } from './auth/auth.guard';
 import { AuthRateLimiter } from './auth/auth-rate-limit';
+import { UsersController } from './auth/users.controller';
 import { ProjectsController } from './board/projects.controller';
 import { TasksController } from './board/tasks.controller';
 import { BoardService } from './board/board.service';
@@ -25,7 +26,7 @@ import { TrackingService } from './tracking/tracking.service';
       signOptions: { expiresIn: '8h' },
     }),
   ],
-  controllers: [AuthController, ProjectsController, TasksController, AttendanceController, TrackingController],
+  controllers: [AuthController, UsersController, ProjectsController, TasksController, AttendanceController, TrackingController],
   providers: [BoardService, AttendanceService, TrackingService, AuthRateLimiter,
     { provide: APP_GUARD, useClass: AuthGuard }],
 })

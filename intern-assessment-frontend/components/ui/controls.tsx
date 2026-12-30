@@ -20,15 +20,18 @@ export function Dialog({ title, close, children }: {
     </D.Portal>
   </D.Root>;
 }
+type SelectOption = string | { value: string; label: string };
 export function Select({ label, value, options, change }: {
-  label: string; value: string; options: string[]; change: (value: string) => void;
+  label: string; value: string; options: SelectOption[]; change: (value: string) => void;
 }) {
+  const items = options.map(option => typeof option === "string"
+    ? { value: option, label: option.replaceAll("_", " ") } : option);
   return <div className="grid gap-1.5 text-sm font-medium"><span>{label}</span>
     <S.Root value={value} onValueChange={change}><S.Trigger aria-label={label} className="field row justify-between">
       <S.Value /><S.Icon>⌄</S.Icon></S.Trigger>
       <S.Portal><S.Content position="popper" className="z-50 min-w-[var(--radix-select-trigger-width)] rounded-md border bg-white p-1 shadow-lg">
-        <S.Viewport>{options.map(option => <S.Item key={option} value={option} className="cursor-pointer rounded px-3 py-2 text-sm outline-none data-[highlighted]:bg-teal-50">
-          <S.ItemText>{option.replaceAll("_", " ")}</S.ItemText>
+        <S.Viewport>{items.map(option => <S.Item key={option.value} value={option.value} className="cursor-pointer rounded px-3 py-2 text-sm outline-none data-[highlighted]:bg-teal-50">
+          <S.ItemText>{option.label}</S.ItemText>
         </S.Item>)}</S.Viewport>
       </S.Content></S.Portal>
     </S.Root>

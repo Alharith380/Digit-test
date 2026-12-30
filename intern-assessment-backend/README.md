@@ -48,6 +48,7 @@ curl -s http://localhost:3000/auth/login -H 'Content-Type: application/json' \
 | Method | Path | Input or result |
 | --- | --- | --- |
 | POST | /auth/register, /auth/login | JSON body with email and password. New accounts have the employee role. |
+| GET | /users | List user accounts with id, email and role for task assignment. |
 | GET, POST | /projects | List owned projects with task counts, or create one with a name. Pass archived=true for archived projects; archived=false or omitted returns active projects. |
 | GET, PATCH, DELETE | /projects/:id | Read, rename or delete a project and its tasks. |
 | POST | /projects/:id/archive, /projects/:id/unarchive | Archive or restore an owned project and return it with 200. |

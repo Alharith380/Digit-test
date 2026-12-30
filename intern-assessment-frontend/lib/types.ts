@@ -5,16 +5,21 @@ export interface Project {
   taskCount: number;
   archivedAt: string | null;
 }
+export interface User {
+  id: number;
+  email: string;
+  role: string;
+}
 export interface TaskInput {
   title: string;
   status: string;
   priority: string;
   estimatedHours: number | null;
+  assigneeId: number | null;
 }
 export interface Task extends TaskInput {
   id: number;
   projectId: number;
-  assigneeId: number | null;
 }
 export interface Page<T> {
   items: T[];
