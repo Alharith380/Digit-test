@@ -202,3 +202,24 @@ test('remaining hours are null when the task has no estimate', async () => {
     await request('DELETE', path, 204, token);
   }
 });
+
+test('only one attendance record can be open and clock-out closes it once', async () => {
+  const email = 'smoke-' + randomUUID() + '@teamboard.test';
+  const password = randomUUID();
+  await request('POST', '/auth/register', 201, null, { email, password });
+  const token = await login(email, password);
+  await request('POST', '/attendance/clock-out', 404, token);
+  const record = await request('POST', '/attendance/clock-in', 201, token);
+  assert.equal(record.clockOut, null);
+  await request('POST', '/attendance/clock-in', 409, token);
+  assert.equal((await request('GET', '/attendance/me', 200, token)).length, 1);
+  const closed = await request('POST', '/attendance/clock-out', 201, token);
+  assert.equal(closed.id, record.id);
+  assert.ok(closed.clockOut);
+  await request('POST', '/attendance/clock-out', 404, token);
+  const mine = await request('GET', '/attendance/me', 200, token);
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].clockOut, closed.clockOut);
+  const second = await request('POST', '/attendance/clock-in', 201, token);
+  assert.notEqual(second.id, record.id);
+});
