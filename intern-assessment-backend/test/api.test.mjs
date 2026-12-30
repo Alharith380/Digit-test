@@ -180,3 +180,25 @@ test('project time summary is attributed to the employee who logged the time', a
     await request('DELETE', '/time-entries/' + entry.id, 204, sam);
   }
 });
+
+test('remaining hours are null when the task has no estimate', async () => {
+  const token = await login('admin@teamboard.test');
+  const project = await request('POST', '/projects', 201, token, { name: 'No estimate summary' });
+  const path = '/projects/' + project.id;
+  try {
+    const task = await request('POST', '/tasks', 201, token, {
+      projectId: project.id, title: 'Unestimated', estimatedHours: null,
+    });
+    const taskPath = '/tasks/' + task.id;
+    await request('POST', taskPath + '/time-entries', 201, token, {
+      startedAt: '2025-03-13T09:00:00Z', endedAt: '2025-03-13T13:00:00Z',
+    });
+    const summary = await request('GET', taskPath + '/time-summary', 200, token);
+    assert.equal(summary.estimatedHours, null);
+    assert.equal(summary.totalLoggedHours, 4);
+    assert.equal(summary.remainingHours, null);
+    assert.equal(summary.entryCount, 1);
+  } finally {
+    await request('DELETE', path, 204, token);
+  }
+});

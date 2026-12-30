@@ -73,7 +73,8 @@ export class TrackingService {
       .andWhere('e.deletedAt IS NULL').getRawOne();
     const totalLoggedHours = Number(totals.hours);
     return { taskId, estimatedHours: task.estimatedHours, totalLoggedHours,
-      remainingHours: (task.estimatedHours ?? 0) - totalLoggedHours, entryCount: Number(totals.count) };
+      remainingHours: task.estimatedHours === null ? null : task.estimatedHours - totalLoggedHours,
+      entryCount: Number(totals.count) };
   }
 
   async projectSummary(userId: number, projectId: number) {
