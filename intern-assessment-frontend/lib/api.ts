@@ -1,6 +1,12 @@
 import { useBoard } from "./store";
 import type { Attendance, Entry, Page, Task } from "./types";
 
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 export function api<T = void>(path: string, method?: string, body?: unknown, signal?: AbortSignal): Promise<T>;
 export async function api(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<unknown> {
   const token = useBoard.getState().session?.token;
@@ -20,7 +26,7 @@ export async function api(path: string, method = "GET", body?: unknown, signal?:
     try {
       message = [JSON.parse(text).message || message].flat().join(", ");
     } catch {}
-    throw new Error(message || "Request failed");
+    throw new ApiError(message || "Request failed", response.status);
   }
   return text ? JSON.parse(text) : undefined;
 }

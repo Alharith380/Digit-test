@@ -1,4 +1,4 @@
-import { Body, ConflictException, Controller, HttpCode, Post, UnauthorizedException } from '@nestjs/common';
+import { Body, ConflictException, Controller, Get, HttpCode, Post, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Transform } from 'class-transformer';
@@ -6,7 +6,7 @@ import { IsEmail, IsString, Length } from 'class-validator';
 import { compare, hash } from 'bcrypt';
 import { QueryFailedError, Repository } from 'typeorm';
 import { User } from '../db/entities';
-import { Public } from './identity';
+import { Actor, Identity, Public } from './identity';
 
 class Credentials {
   @Transform(({ value }) => typeof value === 'string' ? value.trim().toLowerCase() : value)
@@ -46,5 +46,15 @@ export class AuthController {
     });
     if (!user || !(await compare(dto.password, user.passwordHash))) throw new UnauthorizedException();
     return { accessToken: await this.jwt.signAsync({ sub: user.id, role: user.role }) };
+  }
+
+  @Get('me')
+  async me(@Actor() actor: Identity) {
+    const user = await this.users.findOne({
+      where: { id: actor.sub },
+      select: { id: true, email: true, role: true },
+    });
+    if (!user) throw new UnauthorizedException();
+    return { id: user.id, email: user.email, role: user.role };
   }
 }

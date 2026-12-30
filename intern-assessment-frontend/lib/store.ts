@@ -18,6 +18,7 @@ interface Board {
   tasks: Task[];
   descriptions: Record<number, string>;
   signIn: (session: Session) => void;
+  updateSession: (patch: Pick<Session, "email" | "role" | "employeeId">) => void;
   signOut: () => void;
   selectTab: (tab: string) => void;
   setTasks: (tasks: Task[]) => void;
@@ -32,6 +33,7 @@ export const useBoard = create<Board>()(
       tasks: [],
       descriptions: {},
       signIn: (session) => set({ session }),
+      updateSession: (patch) => set((s) => (s.session ? { session: { ...s.session, ...patch } } : {})),
       signOut: () => set({ session: null, tasks: [], tab: "mine" }),
       selectTab: (tab) => set({ tab }),
       setTasks: (tasks) => set({ tasks }),
