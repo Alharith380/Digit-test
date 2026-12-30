@@ -4,7 +4,7 @@ import type { Entry } from "@/lib/types";
 import { Dialog } from "./ui/controls";
 import { Button, Input, Textarea } from "./ui/base";
 
-export type EntryInput = { startedAt: number; endedAt: number; note: string };
+export type EntryInput = { startedAt: string; endedAt: string; note: string };
 function localInput(iso?: string) {
   if (!iso) return "";
   const d = new Date(iso);
@@ -22,10 +22,10 @@ export function EntryDialog({
   const [start, setStart] = useState(localInput(entry?.startedAt));
   const [end, setEnd] = useState(localInput(entry?.endedAt));
   const [note, setNote] = useState(entry?.note ?? "");
-  const elapsed = Date.parse(end) - Date.parse(start);
+  const elapsed = (Date.parse(end) - Date.parse(start)) / 3600000;
   function submit(event: FormEvent) {
     event.preventDefault();
-    save({ startedAt: Date.parse(start), endedAt: Date.parse(end), note });
+    save({ startedAt: new Date(start).toISOString(), endedAt: new Date(end).toISOString(), note });
   }
   return (
     <Dialog title={entry ? "Edit time entry" : "Log time"} close={close}>
@@ -55,7 +55,7 @@ export function EntryDialog({
           <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
         <p className="text-sm" aria-live="polite">
-          Duration: {Number.isFinite(elapsed) ? elapsed.toLocaleString() : "—"} hours
+          Duration: {Number.isFinite(elapsed) ? elapsed.toFixed(2) : "—"} hours
         </p>
         <Button type="submit">Save entry</Button>
       </form>

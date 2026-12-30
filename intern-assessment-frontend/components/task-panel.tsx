@@ -25,8 +25,8 @@ export function TaskPanel({ task, close, changed }: { task: Task; close: () => v
   async function save(input: EntryInput) {
     const existing = editor === "new" ? undefined : editor;
     const before = rows;
-    const draft: Entry = { ...input, id: existing?.id ?? -1, employeeId: useBoard.getState().session!.employeeId,
-      startedAt: new Date(input.startedAt).toISOString(), endedAt: new Date(input.endedAt).toISOString() };
+    const draft: Entry = { ...input, id: existing?.id ?? -1,
+      employeeId: useBoard.getState().session!.employeeId };
     setBusy(true);
     setRows(existing ? rows.map(row => row.id === existing.id ? draft : row) : [...rows, draft]);
     setEditor(undefined);
