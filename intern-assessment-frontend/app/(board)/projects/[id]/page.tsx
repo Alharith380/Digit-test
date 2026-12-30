@@ -8,6 +8,7 @@ import { Badge, Button, Card, Input, Table } from "@/components/ui/base";
 import { TaskDialog } from "@/components/task-dialog";
 import { TaskPanel } from "@/components/task-panel";
 import { ProjectTime } from "@/components/project-time";
+import { notify } from "@/components/ui/toast";
 
 const limit = 8;
 export default function ProjectPage({ params }: { params: { id: string } }) {
@@ -36,9 +37,15 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
       .then(result => { setTasks(result.items); setTotal(result.total); }).catch(() => {});
     return () => controller.abort();
   }, [id, page, search, revision]);
-  function done(task: Task) {
+  async function done(task: Task) {
     useBoard.getState().markDone(task.id);
-    api(`/tasks/${task.id}`, "PATCH", { status: "done" }).catch(() => {});
+    try {
+      await api(`/tasks/${task.id}`, "PATCH", { status: "done" });
+      refresh();
+    } catch (error) {
+      notify(error);
+      refresh();
+    }
   }
   return <><Link className="link text-sm" href="/projects">← Projects</Link><h1>{name || "Project"}</h1>
     <Card><div className="row justify-between"><h2>Tasks</h2><Button onClick={() => setEditor("new")}>New task</Button></div>
