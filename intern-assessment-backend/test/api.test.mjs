@@ -125,3 +125,34 @@ test('time entries are stored and summarised in hours', async () => {
     await request('DELETE', path, 204, token);
   }
 });
+
+test('deleted time entries are excluded from task and project summaries', async () => {
+  const token = await login('admin@teamboard.test');
+  const project = await request('POST', '/projects', 201, token, { name: 'Soft delete summary' });
+  const path = '/projects/' + project.id;
+  try {
+    const task = await request('POST', '/tasks', 201, token, {
+      projectId: project.id, title: 'Deletion', estimatedHours: 4,
+    });
+    const taskPath = '/tasks/' + task.id;
+    const entry = await request('POST', taskPath + '/time-entries', 201, token, {
+      startedAt: '2025-03-11T09:00:00Z', endedAt: '2025-03-11T10:00:00Z',
+    });
+    const before = await request('GET', taskPath + '/time-summary', 200, token);
+    assert.equal(before.totalLoggedHours, 1);
+    assert.equal(before.entryCount, 1);
+    assert.equal(before.remainingHours, 3);
+    await request('DELETE', '/time-entries/' + entry.id, 204, token);
+    const taskAfter = await request('GET', taskPath + '/time-summary', 200, token);
+    assert.equal(taskAfter.totalLoggedHours, 0);
+    assert.equal(taskAfter.entryCount, 0);
+    assert.equal(taskAfter.remainingHours, 4);
+    const projectAfter = await request('GET', path + '/time-summary', 200, token);
+    assert.equal(projectAfter.totalLoggedHours, 0);
+    assert.deepEqual(projectAfter.perDay, []);
+    assert.deepEqual(projectAfter.perEmployee, []);
+    assert.deepEqual(await request('GET', taskPath + '/time-entries', 200, token), []);
+  } finally {
+    await request('DELETE', path, 204, token);
+  }
+});
