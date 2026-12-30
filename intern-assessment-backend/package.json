@@ -8,6 +8,8 @@
     "start": "node dist/main.js",
     "start:dev": "node --watch -r ts-node/register src/main.ts",
     "seed": "ts-node src/seed.ts",
+    "migration:run": "ts-node src/db/migrate.ts",
+    "migration:revert": "ts-node src/db/migrate.ts revert",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {

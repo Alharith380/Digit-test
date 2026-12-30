@@ -16,12 +16,14 @@ function recentDate(daysAgo: number, hour: number) {
 }
 
 async function seed(manager: EntityManager) {
+  const demoPassword = process.env.DEMO_PASSWORD?.trim();
+  if (!demoPassword) throw new Error('Set DEMO_PASSWORD in .env before seeding');
   await manager.query('SELECT pg_advisory_xact_lock(573208)');
   if (await manager.existsBy(User, { email: 'admin@teamboard.test' })) {
     console.log('Demo already seeded.');
     return;
   }
-  const passwordHash = await hash('TeamboardDemo1', 12);
+  const passwordHash = await hash(demoPassword, 12);
   const [admin, alex, sam] = await manager.save(User, ['admin', 'alex', 'sam'].map(name => ({
     email: name + '@teamboard.test', passwordHash, role: name === 'admin' ? 'admin' : 'employee',
   })));
@@ -33,6 +35,7 @@ async function seed(manager: EntityManager) {
   const tasks = await manager.save(Task, Array.from({ length: 30 }, (_, i) => ({
     projectId: projects[Math.floor(i / 15)].id,
     title: `${actions[i % 3]} ${topics[Math.floor(i / 3) % 5].toLowerCase()}`,
+    description: `${actions[i % 3]} the ${topics[Math.floor(i / 3) % 5].toLowerCase()} flow and verify the acceptance criteria.`,
     status: ['todo', 'in_progress', 'done'][i % 3],
     priority: ['normal', 'high', 'low'][i % 3],
     assigneeId: i % 2 ? sam.id : alex.id,

@@ -23,6 +23,7 @@ export class Task {
   @Index() @Column() projectId: number;
   @ManyToOne(() => Project, { nullable: false, onDelete: 'CASCADE' }) project: Project;
   @Column() title: string;
+  @Column({ type: 'text', default: '' }) description: string;
 
   // Board workflow: todo -> in_progress -> done.
   @Column({ default: 'todo' }) status: string;

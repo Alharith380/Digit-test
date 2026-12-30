@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
@@ -17,7 +18,8 @@ export async function request(method, path, status, token, body) {
   return result ? JSON.parse(result) : undefined;
 }
 
-export async function login(email, password = 'TeamboardDemo1') {
+export async function login(email, password = process.env.DEMO_PASSWORD) {
+  if (!password) throw new Error('Set DEMO_PASSWORD to the seeded demo password');
   const result = await request('POST', '/auth/login', 200, null, { email, password });
   return result.accessToken;
 }

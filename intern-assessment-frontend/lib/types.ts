@@ -12,6 +12,7 @@ export interface User {
 }
 export interface TaskInput {
   title: string;
+  description?: string;
   status: string;
   priority: string;
   estimatedHours: number | null;
@@ -20,6 +21,7 @@ export interface TaskInput {
 export interface Task extends TaskInput {
   id: number;
   projectId: number;
+  description: string;
 }
 export interface Page<T> {
   items: T[];

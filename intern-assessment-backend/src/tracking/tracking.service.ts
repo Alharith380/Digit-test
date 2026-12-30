@@ -23,16 +23,7 @@ export class TrackingService {
   ) {}
 
   private async accessibleTask(userId: number, id: number) {
-    const task = await this.tasks.createQueryBuilder('t')
-      .innerJoinAndSelect('t.project', 'p')
-      .where('t.id = :id', { id })
-      .andWhere(qb => {
-        const membership = qb.subQuery().select('1').from(Task, 'other')
-          .where('other.projectId = t.projectId AND other.assigneeId = :userId').getQuery();
-        return `(p.ownerId = :userId OR EXISTS ${membership})`;
-      }, { userId }).getOne();
-    if (!task) throw new NotFoundException('Task unavailable');
-    return task;
+    return this.board.readableTask(userId, id);
   }
 
   async add(employeeId: number, taskId: number, dto: EntryInput) {

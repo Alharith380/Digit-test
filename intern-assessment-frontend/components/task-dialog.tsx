@@ -1,7 +1,6 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
-import { useBoard } from "@/lib/store";
 import type { Task, TaskInput, User } from "@/lib/types";
 import { Button, Input, Textarea } from "./ui/base";
 import { Dialog, Select } from "./ui/controls";
@@ -35,12 +34,12 @@ export function TaskDialog({
       ? [{ value: String(task.assigneeId), label: `User #${task.assigneeId}` }] : []),
   ];
   const [busy, setBusy] = useState(false);
-  const description = useBoard((s) => (task ? s.descriptions[task.id] : ""));
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const input: TaskInput = {
       title: String(form.get("title")).trim(),
+      description: String(form.get("description") ?? "").trim(),
       status,
       priority,
       estimatedHours: form.get("estimate") ? Number(form.get("estimate")) : null,
@@ -49,10 +48,8 @@ export function TaskDialog({
     if (!input.title) return notify("Enter a task title");
     setBusy(true);
     try {
-      const result = task
-        ? await api<Task>(`/tasks/${task.id}`, "PATCH", input)
-        : await api<Task>("/tasks", "POST", { ...input, projectId });
-      useBoard.getState().describe(result.id, String(form.get("description")));
+      if (task) await api<Task>(`/tasks/${task.id}`, "PATCH", input);
+      else await api<Task>("/tasks", "POST", { ...input, projectId });
       saved();
       close();
     } catch (error) {
@@ -70,7 +67,7 @@ export function TaskDialog({
         </label>
         <label>
           Description
-          <Textarea name="description" defaultValue={description} />
+          <Textarea name="description" defaultValue={task?.description ?? ""} maxLength={2000} />
         </label>
         <div className="grid grid-cols-2 gap-3">
           {task ? <Select label="Status" options={options} value={status} change={setStatus} /> :

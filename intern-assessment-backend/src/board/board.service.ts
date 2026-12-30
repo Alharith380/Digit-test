@@ -37,8 +37,32 @@ export class BoardService {
     return project;
   }
 
+  // Read policy: owners see everything they own; employees see projects containing
+  // at least one task assigned to them, and only the tasks assigned to them.
+  async readableProject(userId: number, id: number) {
+    const project = await this.projects.createQueryBuilder('p')
+      .where('p.id = :id', { id })
+      .andWhere(qb => {
+        const assigned = qb.subQuery().select('1').from(Task, 't')
+          .where('t.projectId = p.id AND t.assigneeId = :userId').getQuery();
+        return `(p.ownerId = :userId OR EXISTS ${assigned})`;
+      }, { userId }).getOne();
+    if (!project) throw new NotFoundException('Project unavailable');
+    return project;
+  }
+
   async task(ownerId: number, id: number) {
     const task = await this.tasks.findOneBy({ id, project: { ownerId } });
+    if (!task) throw new NotFoundException('Task unavailable');
+    return task;
+  }
+
+  async readableTask(userId: number, id: number) {
+    const task = await this.tasks.createQueryBuilder('t')
+      .innerJoinAndSelect('t.project', 'p')
+      .where('t.id = :id', { id })
+      .andWhere('(p.ownerId = :userId OR t.assigneeId = :userId)', { userId })
+      .getOne();
     if (!task) throw new NotFoundException('Task unavailable');
     return task;
   }
@@ -53,15 +77,19 @@ export class BoardService {
     return project;
   }
 
-  async listProjects(ownerId: number, archived = false) {
+  async listProjects(userId: number, archived = false) {
     const rows = await this.projects.createQueryBuilder('p')
       .leftJoin(Task, 't', 't.projectId = p.id')
       .select('p.id', 'id')
       .addSelect('p.name', 'name')
       .addSelect('p.ownerId', 'ownerId')
       .addSelect('p.archivedAt', 'archivedAt')
-      .addSelect('COUNT(t.id)', 'taskCount')
-      .where('p.ownerId = :ownerId', { ownerId })
+      .addSelect('SUM(CASE WHEN p.ownerId = :userId OR t.assigneeId = :userId THEN 1 ELSE 0 END)', 'taskCount')
+      .where(qb => {
+        const assigned = qb.subQuery().select('1').from(Task, 'other')
+          .where('other.projectId = p.id AND other.assigneeId = :userId').getQuery();
+        return `(p.ownerId = :userId OR EXISTS ${assigned})`;
+      }, { userId })
       .andWhere(archived ? 'p.archivedAt IS NOT NULL' : 'p.archivedAt IS NULL')
       .groupBy('p.id')
       .orderBy('p.id', 'ASC')
@@ -136,11 +164,11 @@ export class BoardService {
     await this.tasks.remove(task);
   }
 
-  async listTasks(ownerId: number, query: PageQuery, projectId?: number) {
-    if (projectId !== undefined) await this.project(ownerId, projectId);
+  async listTasks(userId: number, query: PageQuery, projectId?: number) {
+    if (projectId !== undefined) await this.readableProject(userId, projectId);
     const qb = this.tasks.createQueryBuilder('t')
       .innerJoin('t.project', 'p')
-      .where('p.ownerId = :ownerId', { ownerId });
+      .where('(p.ownerId = :userId OR t.assigneeId = :userId)', { userId });
     if (projectId !== undefined) qb.andWhere('t.projectId = :projectId', { projectId });
     if (query.status) qb.andWhere('t.status = :status', { status: query.status });
     if (query.search) {

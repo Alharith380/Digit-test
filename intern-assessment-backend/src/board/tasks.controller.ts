@@ -19,7 +19,7 @@ export class TasksController {
 
   @Get(':id')
   get(@Actor() user: Identity, @Param('id', ParseIntPipe) id: number) {
-    return this.board.task(user.sub, id);
+    return this.board.readableTask(user.sub, id);
   }
 
   @Patch(':id')

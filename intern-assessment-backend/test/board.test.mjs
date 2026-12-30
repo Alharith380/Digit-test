@@ -39,25 +39,61 @@ test('project, task and time entry lifecycle', async () => {
   }
 });
 
-test('seeded workspaces and project membership', async () => {
+test('seeded workspaces and assignee visibility', async () => {
   const admin = await login('admin@teamboard.test');
   const employee = await login('sam@teamboard.test');
+  const alex = await login('alex@teamboard.test');
+  const samId = (await request('GET', '/auth/me', 200, employee)).id;
   const projects = await request('GET', '/projects', 200, admin);
   const portal = projects.find(project => project.name === 'Employee portal');
-  assert.ok(portal);
-  const path = '/projects/' + portal.id;
-  const page = await request('GET', path + '/tasks?page=1&limit=1', 200, admin);
-  assert.equal(page.items.length, 1);
-  const task = page.items[0];
-  const taskPath = '/tasks/' + task.id;
-  await request('GET', path, 401);
-  await request('GET', path, 404, employee);
-  await request('GET', taskPath, 404, employee);
-  await request('GET', path + '/tasks?page=0', 400, admin);
-  await request('GET', path + '/tasks?limit=101', 400, admin);
-  await request('GET', taskPath + '/time-entries', 200, employee);
-  const summary = await request('GET', taskPath + '/time-summary', 200, employee);
-  assert.equal(summary.taskId, task.id);
+  const desk = (await request('GET', '/projects', 200, alex)).find(project => project.name === 'Service desk');
+  assert.ok(portal && desk);
+  const portalPath = '/projects/' + portal.id;
+  const page = await request('GET', portalPath + '/tasks?page=1&limit=100', 200, admin);
+  const assigned = page.items.find(task => task.assigneeId === samId);
+  const notAssigned = page.items.find(task => task.assigneeId !== samId);
+  assert.ok(assigned && notAssigned);
+
+  await request('GET', portalPath, 401);
+  await request('GET', portalPath + '/tasks?page=0', 400, admin);
+  await request('GET', portalPath + '/tasks?limit=101', 400, admin);
+
+  const visibleProjects = await request('GET', '/projects', 200, employee);
+  assert.deepEqual(visibleProjects.map(row => row.id), [portal.id, desk.id]);
+  assert.equal(visibleProjects.find(row => row.id === portal.id).taskCount,
+    page.items.filter(task => task.assigneeId === samId).length);
+  assert.equal((await request('GET', portalPath, 200, employee)).id, portal.id);
+  assert.equal((await request('GET', '/projects/' + desk.id, 200, employee)).id, desk.id);
+  const deskPage = await request('GET', '/projects/' + desk.id + '/tasks?limit=100', 200, alex);
+  const employeeDeskPage = await request('GET', '/projects/' + desk.id + '/tasks?limit=100', 200, employee);
+  assert.deepEqual(employeeDeskPage.items.map(row => row.id),
+    deskPage.items.filter(task => task.assigneeId === samId).map(task => task.id));
+
+  const empty = await request('POST', '/projects', 201, admin, { name: 'Unassigned ' + randomUUID() });
+  try {
+    await request('GET', '/projects/' + empty.id, 404, employee);
+    await request('GET', '/projects/' + empty.id + '/tasks', 404, employee);
+  } finally {
+    await request('DELETE', '/projects/' + empty.id, 204, admin);
+  }
+
+  const visibleTasks = await request('GET', '/tasks?limit=100', 200, employee);
+  assert.ok(visibleTasks.items.length > 0);
+  assert.ok(visibleTasks.items.every(task => task.assigneeId === samId));
+  assert.ok(visibleTasks.items.every(task => typeof task.description === 'string'));
+  const employeePage = await request('GET', portalPath + '/tasks?limit=100', 200, employee);
+  assert.deepEqual(employeePage.items.map(row => row.id),
+    page.items.filter(task => task.assigneeId === samId).map(task => task.id));
+
+  const assignedPath = '/tasks/' + assigned.id;
+  assert.equal((await request('GET', assignedPath, 200, employee)).description, assigned.description);
+  await request('GET', '/tasks/' + notAssigned.id, 404, employee);
+  await request('GET', assignedPath + '/time-entries', 200, employee);
+  const summary = await request('GET', assignedPath + '/time-summary', 200, employee);
+  assert.equal(summary.taskId, assigned.id);
+  await request('GET', '/tasks/' + notAssigned.id + '/time-entries', 404, employee);
+  await request('GET', '/tasks/' + notAssigned.id + '/time-summary', 404, employee);
+  await request('GET', portalPath + '/time-summary', 404, employee);
 });
 
 test('task list filters combine with AND and search matches literally', async () => {

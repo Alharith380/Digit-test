@@ -38,7 +38,7 @@ export default function Projects() {
     {projects?.length === 0 && <EmptyState
       title={view === "archived" ? "No archived projects" : "No active projects"}
       description={view === "archived"
-        ? "Projects you archive will be kept here for reference."
-        : "Projects you own will appear here once they are created."} />}
+        ? "Archived projects you own or have tasks assigned to will appear here."
+        : "Projects you own or have tasks assigned to will appear here."} />}
   </>;
 }

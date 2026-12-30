@@ -16,10 +16,10 @@ Open [TeamBoard](http://localhost:3001). Register an employee account or sign in
 
 | Demo account | Password | Workspace |
 | --- | --- | --- |
-| alex@teamboard.test | TeamboardDemo1 | Service desk |
-| admin@teamboard.test | TeamboardDemo1 | Employee portal and team attendance |
+| alex@teamboard.test | `DEMO_PASSWORD` in the backend `.env` | Service desk |
+| admin@teamboard.test | `DEMO_PASSWORD` in the backend `.env` | Employee portal and team attendance |
 
-New employees can clock in immediately. Use a seeded project owner to explore the task board and its time entries.
+New employees can clock in immediately. Project owners see and manage all of their projects and tasks; employees see the projects where they are assigned to a task, only their assigned tasks and descriptions, and can log time on those tasks.
 
 ## Connect another API
 
@@ -27,8 +27,8 @@ Set `NEXT_PUBLIC_API_URL` in `.env.local` to the NestJS base URL reachable from 
 
 ## Workspace
 
-- **Projects** lists active owned projects with an Active/Archived toggle. Open a project to search and page through its tasks, create or edit a task, or move it one step between adjacent statuses (todo, in progress, done). Titles, priorities, statuses, estimates and assignees are saved through the API; the task table shows the assignee's email and initials avatar. Descriptions are saved in this browser. Owners can archive a project from its page; archived projects are read-only in the UI until unarchived.
-- **Task time** opens from a task title. The detail panel shows approved, pending, estimated and remaining hours, plus manual time entries with status badges. A running timer can be started and stopped alongside manual entry; it persists in the browser per employee and task, and stopping it saves a new time entry. Project owners can approve or reject entries (rejection requires a reason); pending entries can be edited or deleted, editing a rejected entry resubmits it as pending, and approved entries are locked.
+- **Projects** lists active projects you own or are assigned to, with an Active/Archived toggle. Open a project to search and page through its tasks. Owners can create or edit tasks, change descriptions, assignees, priorities, estimates and move tasks one step between adjacent statuses (todo, in progress, done); the task table shows the assignee's email and initials avatar. Employees see only their assigned tasks and descriptions (saved through the API, shared with the assignee). Owners can archive a project from its page; archived projects are read-only in the UI until unarchived.
+- **Task time** opens from a task title. The detail panel shows the task description, approved, pending, estimated and remaining hours, plus manual time entries with status badges. A running timer can be started and stopped alongside manual entry; it persists in the browser per employee and task, and stopping it saves a new time entry. Project owners can approve or reject entries (rejection requires a reason); pending entries can be edited or deleted, editing a rejected entry resubmits it as pending, and approved entries are locked.
 - **Project time** shows approved total hours with the employee breakdown, plus pending hours separately.
 - **My Attendance** includes clock controls, date-range filters and a monthly summary with a selectable month. Empty projects, tasks, attendance tables and time-entry lists show a consistent empty-state message with a next step.
 - **Team** lets administrators select a work date, review employee records and correct a clock-out with a required reason, including closing an open record. Corrected records show a Corrected badge with the original clock-out time and reason in both My Attendance and Team.

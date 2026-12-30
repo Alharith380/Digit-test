@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Max, Min, ValidateIf } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { OmitType, PartialType } from '@nestjs/mapped-types';
 
 export const TASK_STATUSES = ['todo', 'in_progress', 'done'];
@@ -11,6 +11,7 @@ export class ProjectInput {
 export class TaskInput {
   @IsInt() @Min(1) projectId: number;
   @IsString() @Length(1, 200) title: string;
+  @ValidateIf((_, v) => v !== undefined) @IsString() @MaxLength(2000) description?: string;
   @ValidateIf((_, v) => v !== undefined) @IsIn(TASK_STATUSES) status?: string;
   @ValidateIf((_, v) => v !== undefined) @IsIn(['low', 'normal', 'high']) priority?: string;
   @IsOptional() @IsInt() @Min(1) assigneeId?: number | null;

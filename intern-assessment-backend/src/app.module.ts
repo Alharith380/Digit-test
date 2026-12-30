@@ -2,8 +2,8 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { randomBytes } from 'node:crypto';
 import { db } from './db/config';
+import { jwtSecret } from './auth/jwt-secret';
 import { Attendance, AttendanceCorrection, Project, Task, TimeEntry, User } from './db/entities';
 import { AuthController } from './auth/auth.controller';
 import { AuthGuard } from './auth/auth.guard';
@@ -22,7 +22,7 @@ import { TrackingService } from './tracking/tracking.service';
     TypeOrmModule.forRoot(db),
     TypeOrmModule.forFeature([User, Project, Task, Attendance, AttendanceCorrection, TimeEntry]),
     JwtModule.register({
-      secret: process.env.JWT_SECRET || randomBytes(32),
+      secret: jwtSecret(),
       signOptions: { expiresIn: '8h' },
     }),
   ],

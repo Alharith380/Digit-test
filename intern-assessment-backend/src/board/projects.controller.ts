@@ -19,7 +19,7 @@ export class ProjectsController {
 
   @Get(':id')
   get(@Actor() user: Identity, @Param('id', ParseIntPipe) id: number) {
-    return this.board.project(user.sub, id);
+    return this.board.readableProject(user.sub, id);
   }
 
   @Patch(':id')

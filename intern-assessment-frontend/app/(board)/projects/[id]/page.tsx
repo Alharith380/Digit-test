@@ -46,7 +46,9 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
   const tasks = useBoard(s => s.tasks);
   const session = useBoard(s => s.session);
   const readOnly = !project || Boolean(project.archivedAt);
-  const canReview = Boolean(project && session && project.ownerId === session.employeeId);
+  const isOwner = Boolean(project && session && project.ownerId === session.employeeId);
+  const canManage = isOwner && !readOnly;
+  const canReview = isOwner;
   const refresh = () => setRevision(n => n + 1);
   useEffect(() => {
     const controller = new AbortController();
@@ -111,22 +113,25 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
     </div>
     {readOnly && project?.archivedAt && <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
       Archived on {new Date(project.archivedAt).toLocaleString()}. This project is read-only until you unarchive it.</div>}
+    {project && !isOwner && <p className="text-sm text-slate-500">Showing tasks assigned to you in this project.</p>}
     <Card><div className="row justify-between"><h2>Tasks</h2>
-        {!readOnly && <Button onClick={() => setEditor("new")}>New task</Button>}</div>
+        {canManage && <Button onClick={() => setEditor("new")}>New task</Button>}</div>
       <Input aria-label="Search tasks" placeholder="Search tasks by title" maxLength={200} value={search}
         onChange={e => { setSearch(e.target.value); setPage(1); }} />
       {loadingTasks ? <p className="text-sm text-slate-500">Loading tasks…</p>
         : tasks.length === 0 ? <EmptyState
           title={search ? "No tasks match your search" : readOnly ? "No tasks in this project" : "No tasks yet"}
           description={search ? "Try a different title or clear the search to see all tasks."
-            : readOnly ? "This archived project has no tasks." : "Create the first task to start tracking work and time."}
+            : readOnly ? "This archived project has no tasks."
+              : !isOwner ? "No tasks are assigned to you in this project."
+                : "Create the first task to start tracking work and time."}
           action={search ? <Button size="sm" variant="outline" onClick={() => { setSearch(""); setPage(1); }}>
             Clear search</Button> : undefined} />
           : <Table heads={["Task", "Status", "Priority", "Assignee", "Actions"]}>{tasks.map(task => <tr key={task.id}>
             <td><button className="link text-left" onClick={() => setSelected(task)}>{task.title}</button></td>
             <td><Badge>{task.status.replaceAll("_", " ")}</Badge></td><td>{task.priority}</td>
             <td><AssigneeCell id={task.assigneeId} users={users} /></td>
-            <td>{readOnly ? <span className="text-slate-500">—</span> : <div className="row">
+            <td>{canManage ? <div className="row">
               <button className="link" onClick={() => setEditor(task)}>Edit</button>
               {canReview && !readOnly && <BoardAction kind="deleteTask" task={task} deleted={() => {
                 if (tasks.length === 1 && page > 1) setPage(page - 1);
@@ -137,16 +142,19 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
                 <button className="link" onClick={() => move(task, "done")}>Mark done</button>
                 <button className="link" onClick={() => move(task, "todo")}>Return to todo</button>
               </>}
-              {task.status === "done" && <button className="link" onClick={() => move(task, "in_progress")}>Reopen</button>}</div>}</td>
+              {task.status === "done" && <button className="link" onClick={() => move(task, "in_progress")}>Reopen</button>}</div>
+              : <span className="text-slate-500">—</span>}</td>
           </tr>)}</Table>}
       <div className="row justify-end"><Button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button>
         <span className="text-sm">Page {page} of {Math.max(1, Math.ceil(total / limit))}</span>
         <Button disabled={page * limit >= total} onClick={() => setPage(page + 1)}>Next</Button></div>
     </Card>
-    {selected && <TaskPanel key={selected.id} task={selected} readOnly={readOnly} canReview={canReview}
+    {selected && <TaskPanel key={selected.id}
+      task={tasks.find(task => task.id === selected.id) ?? selected}
+      readOnly={readOnly} canReview={canReview}
       close={() => setSelected(undefined)} changed={refresh} />}
-    <ProjectTime id={id} revision={revision} />
-    {editor && !readOnly && <TaskDialog task={editor === "new" ? undefined : editor} projectId={id} users={users}
+    {isOwner && <ProjectTime id={id} revision={revision} />}
+    {editor && canManage && <TaskDialog task={editor === "new" ? undefined : editor} projectId={id} users={users}
       saved={refresh} close={() => setEditor(undefined)} />}
     {confirmArchive && <Dialog title="Archive project" close={() => setConfirmArchive(false)}>
       <p className="text-sm text-slate-600">Archived projects become read-only. Unarchive the project to make changes again.</p>

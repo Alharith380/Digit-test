@@ -55,7 +55,7 @@ export function TaskPanel({ task, readOnly = false, canReview = false, close, ch
   const [timerBusy, setTimerBusy] = useState(false);
   const [now, setNow] = useState(0);
   const employeeId = useBoard(s => s.session?.employeeId);
-  const description = useBoard(s => s.descriptions[task.id]);
+  const description = task.description;
   const timerKey = employeeId != null ? `teamboard:timer:${employeeId}:${task.id}` : null;
   useEffect(() => {
     let active = true;

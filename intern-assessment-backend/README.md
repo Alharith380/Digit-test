@@ -4,13 +4,13 @@ TeamBoard is an internal task board with employee attendance and task-level time
 
 ## Run with Docker
 
-From the repository root, run:
+Copy `.env.example` to `.env` and set `JWT_SECRET` and `DEMO_PASSWORD`, then run:
 
 ```sh
 docker compose up
 ```
 
-The first build installs dependencies. Once PostgreSQL is healthy, the app creates the schema, seeds the demo and listens at `http://localhost:3000`. Restarting preserves the data in the `teamboard-data` volume.
+The first build installs dependencies. Once PostgreSQL is healthy, the app runs pending migrations, seeds the demo with `DEMO_PASSWORD` and listens at `http://localhost:3000`. Restarting preserves the data in the `teamboard-data` volume and tokens stay valid because `JWT_SECRET` is stable.
 
 ## Run in development
 
@@ -18,17 +18,22 @@ Use Node.js 22 or newer and a PostgreSQL database dedicated to this exercise. To
 
 ```sh
 cp .env.example .env
+# set JWT_SECRET and DEMO_PASSWORD in .env
 docker compose up -d --wait db
 npm install
 npm run seed
 npm run start:dev
 ```
 
-For an existing PostgreSQL server, create an empty database and set `DATABASE_URL` in `.env` before seeding. TypeORM synchronizes the schema at startup. Set `TZ` to the team's IANA timezone. An empty `JWT_SECRET` generates a signing key on startup. Set a random secret in `.env` to keep tokens valid across restarts.
+For an existing PostgreSQL server, create a database and set `DATABASE_URL` in `.env` before seeding. TypeORM applies migrations at startup instead of synchronizing the schema. Set `TZ` to the team's IANA timezone. Set `JWT_SECRET` to a random secret in `.env` to keep tokens valid across restarts; if it is left blank locally, a generated key is persisted in `.jwt-secret` (gitignored), and production refuses to start without `JWT_SECRET`.
+
+## Database migrations
+
+Schema changes live in `src/db/migrations` and `synchronize` is disabled. Pending migrations run automatically when the API or `npm run seed` starts, or explicitly with `npm run migration:run` (`npm run migration:revert` undoes the last one). The baseline migration is idempotent so databases created by the earlier `synchronize` setup upgrade in place without losing data, and a second migration adds `task.description`.
 
 ## Demo accounts
 
-All three accounts use `TeamboardDemo1` in the local demo.
+All three accounts use the `DEMO_PASSWORD` value from `.env` (there is no hardcoded demo password in the source).
 
 | Email | Role | Project owned |
 | --- | --- | --- |
@@ -40,7 +45,7 @@ The seed creates 30 tasks, 60 attendance records and 80 time entries. Sign in, t
 
 ```sh
 curl -s http://localhost:3000/auth/login -H 'Content-Type: application/json' \
-  -d '{"email":"alex@teamboard.test","password":"TeamboardDemo1"}'
+  -d "{\"email\":\"alex@teamboard.test\",\"password\":\"$DEMO_PASSWORD\"}"
 ```
 
 ## API
@@ -53,7 +58,7 @@ curl -s http://localhost:3000/auth/login -H 'Content-Type: application/json' \
 | GET, PATCH, DELETE | /projects/:id | Read, rename or delete a project and its tasks. |
 | POST | /projects/:id/archive, /projects/:id/unarchive | Archive or restore an owned project and return it with 200. |
 | GET, POST | /tasks | List tasks in owned projects, or create a task with projectId and title. |
-| GET, PATCH, DELETE | /tasks/:id | Read, edit or remove a task. Editable fields include title, status, priority, estimatedHours and assigneeId. |
+| GET, PATCH, DELETE | /tasks/:id | Read, edit or remove a task. Editable fields include title, description, status, priority, estimatedHours and assigneeId. |
 | GET | /projects/:id/tasks | Query by page, limit, status and search. Returns items, total, page and limit. |
 | POST | /attendance/clock-in, /attendance/clock-out | Record the current timestamp for the signed-in employee. |
 | GET | /attendance/me | Personal records with optional from and to dates in YYYY-MM-DD format. |
@@ -66,7 +71,7 @@ curl -s http://localhost:3000/auth/login -H 'Content-Type: application/json' \
 | GET | /tasks/:id/time-summary | Approved logged, pending, estimated and remaining hours, plus approved and pending counts. |
 | GET | /projects/:id/time-summary | Approved project total and breakdowns by employee and calendar day, plus pending hours. |
 
-The board belongs to the project owner. Owners and employees assigned to any task in the project can access task time tracking. Project summaries belong to the owner. Time-entry timestamps use ISO 8601 with an explicit UTC offset or Z. Task priority accepts low, normal and high. Task lists default to 20 items per page and accept up to 100.
+Project ownership controls all writes. For reads, owners see their projects and every task in them, while an employee sees only projects containing at least one task assigned to them and only the tasks assigned to them (including task descriptions and their time entries, summaries, and time logging). Archived projects remain visible through the `?archived=true` filter and stay read-only. Project time summaries belong to the owner only. Time-entry timestamps use ISO 8601 with an explicit UTC offset or Z. Task priority accepts low, normal and high. Task lists default to 20 items per page and accept up to 100.
 
 New tasks always start in `todo`. A task can stay in its current status or move one step between adjacent statuses (`todo` and `in_progress`, or `in_progress` and `done`), including returning to the previous status. Skipping a status in either direction, and creating a task as `in_progress` or `done`, return 409 Conflict. Unknown status values return 400.
 
@@ -78,7 +83,7 @@ Attendance corrections only change `clockOut` and keep a separate audit row in `
 
 ## Test
 
-With the seeded API running, use Node.js 22 or newer on the host:
+With the seeded API running and `DEMO_PASSWORD` set in `.env` or the environment (matching the seeded accounts), use Node.js 22 or newer on the host:
 
 ```sh
 npm test
