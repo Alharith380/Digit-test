@@ -13,6 +13,7 @@ export class TaskInput {
   @IsString() @Length(1, 200) title: string;
   @ValidateIf((_, v) => v !== undefined) @IsIn(TASK_STATUSES) status?: string;
   @ValidateIf((_, v) => v !== undefined) @IsIn(['low', 'normal', 'high']) priority?: string;
+  @IsOptional() @IsInt() @Min(1) assigneeId?: number | null;
   @IsOptional() @IsNumber() @Min(0) estimatedHours?: number | null;
 }
 

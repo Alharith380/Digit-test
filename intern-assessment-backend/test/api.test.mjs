@@ -267,6 +267,35 @@ test('task list filters combine with AND and search matches literally', async ()
   }
 });
 
+test('task assignment sets and clears assigneeId for the project owner only', async () => {
+  const admin = await login('admin@teamboard.test');
+  const email = 'assignee-' + randomUUID() + '@teamboard.test';
+  const password = randomUUID();
+  const employee = await request('POST', '/auth/register', 201, null, { email, password });
+  const employeeToken = await login(email, password);
+  const project = await request('POST', '/projects', 201, admin, { name: 'Assignment workspace' });
+  const path = '/projects/' + project.id;
+  try {
+    const task = await request('POST', '/tasks', 201, admin, {
+      projectId: project.id, title: 'Assigned on create', assigneeId: employee.id,
+    });
+    const taskPath = '/tasks/' + task.id;
+    assert.equal(task.assigneeId, employee.id);
+    assert.equal((await request('GET', taskPath, 200, admin)).assigneeId, employee.id);
+    await request('PATCH', taskPath, 404, employeeToken, { assigneeId: employee.id });
+    const cleared = await request('PATCH', taskPath, 200, admin, { assigneeId: null });
+    assert.equal(cleared.assigneeId, null);
+    assert.equal((await request('GET', taskPath, 200, admin)).assigneeId, null);
+    await request('PATCH', taskPath, 400, admin, { assigneeId: 999999 });
+    await request('PATCH', taskPath, 400, admin, { assigneeId: 'abc' });
+    await request('POST', '/tasks', 400, admin, {
+      projectId: project.id, title: 'Unknown assignee', assigneeId: 999999,
+    });
+  } finally {
+    await request('DELETE', path, 204, admin);
+  }
+});
+
 test('task status accepts only todo, in_progress and done', async () => {
   const token = await login('admin@teamboard.test');
   const project = await request('POST', '/projects', 201, token, { name: 'Status validation' });

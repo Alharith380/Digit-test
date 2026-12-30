@@ -1,7 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Project, Task } from '../db/entities';
+import { Project, Task, User } from '../db/entities';
 import { PageQuery, ProjectInput, TaskInput, TaskPatch } from './board.dto';
 
 function escapeLike(value: string) {
@@ -13,7 +13,15 @@ export class BoardService {
   constructor(
     @InjectRepository(Project) private readonly projects: Repository<Project>,
     @InjectRepository(Task) private readonly tasks: Repository<Task>,
+    @InjectRepository(User) private readonly users: Repository<User>,
   ) {}
+
+  private async validateAssignee(assigneeId: number | null | undefined) {
+    if (assigneeId === undefined || assigneeId === null) return;
+    if (!(await this.users.existsBy({ id: assigneeId }))) {
+      throw new BadRequestException('Assignee not found');
+    }
+  }
 
   async project(ownerId: number, id: number) {
     const project = await this.projects.findOneBy({ id, ownerId });
@@ -51,10 +59,12 @@ export class BoardService {
 
   async createTask(ownerId: number, dto: TaskInput) {
     await this.project(ownerId, dto.projectId);
+    await this.validateAssignee(dto.assigneeId);
     return this.tasks.save(dto);
   }
 
   async updateTask(ownerId: number, id: number, dto: TaskPatch) {
+    await this.validateAssignee(dto.assigneeId);
     return this.tasks.save(Object.assign(await this.task(ownerId, id), dto));
   }
 
