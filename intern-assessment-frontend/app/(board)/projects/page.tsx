@@ -1,4 +1,5 @@
 "use client";
+import { BoardAction } from "@/components/board-actions";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
@@ -22,6 +23,7 @@ export default function Projects() {
       <div className="row gap-2">
         <Button variant={view === "active" ? "default" : "outline"} size="sm" onClick={() => setView("active")}>Active</Button>
         <Button variant={view === "archived" ? "default" : "outline"} size="sm" onClick={() => setView("archived")}>Archived</Button>
+        <BoardAction kind="create" />
       </div>
     </div>
     {!projects && <p>Loading projects…</p>}

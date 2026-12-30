@@ -1,4 +1,5 @@
 "use client";
+import { BoardAction } from "@/components/board-actions";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
@@ -98,9 +99,16 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
   return <><Link className="link text-sm" href="/projects">← Projects</Link>
     <div className="row justify-between"><div className="row"><h1>{project?.name || "Project"}</h1>
         {readOnly && <Badge variant="secondary">Archived</Badge>}</div>
-      {project && (readOnly
+      {canReview && project && <div className="row flex-wrap">
+        {!readOnly && <>
+          <BoardAction kind="rename" project={project} saved={setProject} />
+          <BoardAction kind="deleteProject" project={project} />
+        </>}
+        {readOnly
         ? <Button variant="outline" disabled={archiving} onClick={() => setArchived(false)}>Unarchive</Button>
-        : <Button variant="outline" disabled={archiving} onClick={() => setConfirmArchive(true)}>Archive</Button>)}</div>
+        : <Button variant="outline" disabled={archiving} onClick={() => setConfirmArchive(true)}>Archive</Button>}
+      </div>}
+    </div>
     {readOnly && project?.archivedAt && <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
       Archived on {new Date(project.archivedAt).toLocaleString()}. This project is read-only until you unarchive it.</div>}
     <Card><div className="row justify-between"><h2>Tasks</h2>
@@ -120,6 +128,10 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
             <td><AssigneeCell id={task.assigneeId} users={users} /></td>
             <td>{readOnly ? <span className="text-slate-500">—</span> : <div className="row">
               <button className="link" onClick={() => setEditor(task)}>Edit</button>
+              {canReview && !readOnly && <BoardAction kind="deleteTask" task={task} deleted={() => {
+                if (tasks.length === 1 && page > 1) setPage(page - 1);
+                refresh();
+              }} />}
               {task.status === "todo" && <button className="link" onClick={() => move(task, "in_progress")}>Start</button>}
               {task.status === "in_progress" && <>
                 <button className="link" onClick={() => move(task, "done")}>Mark done</button>
