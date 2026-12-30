@@ -30,9 +30,7 @@ export async function entries(taskId: number) {
 }
 export async function attendance(path: string) {
   const rows = await api<Attendance[]>(path);
-  return rows
-    .sort((a, b) => Date.parse(a.clockIn) - Date.parse(b.clockIn))
-    .map((row) => ({ ...row, date: row.clockIn }));
+  return rows.sort((a, b) => Date.parse(b.clockIn) - Date.parse(a.clockIn));
 }
 export async function projectTasks(id: number) {
   const tasks: Task[] = [];

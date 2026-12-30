@@ -6,8 +6,9 @@ import { Button, Card, Input, Table } from "./ui/base";
 import { notify } from "./ui/toast";
 
 type RecordRow = Awaited<ReturnType<typeof attendance>>[number];
+type MonthSummary = { month: string; daysWorked: number; totalHours: number; overtimeHours: number };
 function rowHours(row: RecordRow) {
-  return hours(row.clockIn, row.clockOut!);
+  return row.clockOut ? hours(row.clockIn, row.clockOut) : null;
 }
 function Records({ rows, team = false }: { rows: RecordRow[]; team?: boolean }) {
   const heads = [...(team ? ["Employee"] : []), "Date", "Clock in", "Clock out", "Hours"];
@@ -15,7 +16,7 @@ function Records({ rows, team = false }: { rows: RecordRow[]; team?: boolean }) 
     {team && <td>Employee #{row.employeeId}</td>}<td>{row.workDate}</td>
     <td>{new Date(row.clockIn).toLocaleTimeString()}</td>
     <td>{row.clockOut ? new Date(row.clockOut).toLocaleTimeString() : "Open"}</td>
-    <td>{rowHours(row).toFixed(2)}</td>
+    <td>{rowHours(row)?.toFixed(2) ?? "—"}</td>
   </tr>)}</Table>;
 }
 function useRecords(path: string, revision = 0) {
@@ -42,11 +43,16 @@ export function MyAttendance() {
   if (to) params.set("to", to);
   const { rows: records, loading } = useRecords("/attendance/me", revision);
   const filtered = useRecords("/attendance/me?" + params, revision);
-  const rows = filtered.rows.filter(record => !to || record.date <= to);
+  const [summary, setSummary] = useState<MonthSummary>();
+  useEffect(() => {
+    let active = true;
+    api<MonthSummary>("/attendance/summary?month=" + month)
+      .then(value => { if (active) setSummary(value); })
+      .catch(error => { if (active) { setSummary(undefined); notify(error); } });
+    return () => { active = false; };
+  }, [month, revision]);
   const lastRecord = records[0];
   const open = lastRecord?.clockOut === null;
-  const monthly = records.filter(record => record.workDate.startsWith(month));
-  const total = monthly.reduce((sum, record) => sum + rowHours(record), 0);
   async function clock(action: string) {
     setBusy(true);
     try { await api("/attendance/" + action, "POST"); setRevision(n => n + 1); }
@@ -57,11 +63,12 @@ export function MyAttendance() {
       <Button disabled={busy || loading || !open} onClick={() => clock("clock-out")}>Clock Out</Button></div></div>
     <div className="row"><label>From<Input type="date" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></label>
       <label>To<Input type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></label></div>
-    {filtered.loading ? <p>Loading records…</p> : <Records rows={rows} />}
+    {filtered.loading ? <p>Loading records…</p> : <Records rows={filtered.rows} />}
   </Card><Card><div className="row justify-between"><h2>Monthly summary</h2>
     <Input aria-label="Summary month" className="field w-auto" type="month" value={month} onChange={e => { if (e.target.value) setMonth(e.target.value); }} /></div>
-    <div className="row"><strong>{total.toFixed(2)} hours</strong>
-      <span>{new Set(monthly.map(r => r.workDate)).size} days worked</span></div>
+    <div className="row"><strong>{summary ? summary.totalHours.toFixed(2) : "—"} hours</strong>
+      <span>{summary?.daysWorked ?? "—"} days worked</span>
+      <span>{summary ? summary.overtimeHours.toFixed(2) : "—"} overtime</span></div>
   </Card></div>;
 }
 export function TeamAttendance() {
