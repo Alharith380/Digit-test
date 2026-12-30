@@ -5,6 +5,7 @@ import { Card, Table } from "./ui/base";
 
 type ProjectSummary = {
   totalLoggedHours: number;
+  pendingHours: number;
   perEmployee: { employeeId: number; hours: number }[];
 };
 
@@ -19,7 +20,10 @@ export function ProjectTime({ id, revision }: { id: number; revision: number }) 
     return () => { active = false; };
   }, [id, revision]);
   return <Card><div className="row justify-between"><h2>Project time</h2>
-    <strong>{summary ? summary.totalLoggedHours.toFixed(2) : "—"} h logged</strong></div>
+    <div className="row">
+      <strong>{summary ? summary.totalLoggedHours.toFixed(2) : "—"} h approved</strong>
+      <span className="text-sm text-slate-500">{summary ? summary.pendingHours.toFixed(2) : "—"} h pending</span>
+    </div></div>
     <Table heads={["Employee", "Hours"]}>{summary?.perEmployee.map(row =>
       <tr key={row.employeeId}><td>Employee #{row.employeeId}</td><td>{row.hours.toFixed(2)}</td></tr>)}</Table>
   </Card>;

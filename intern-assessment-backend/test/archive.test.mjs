@@ -75,6 +75,8 @@ test('archived projects are read-only until unarchived', async () => {
     });
     await request('PATCH', entryPath, 409, admin, { note: 'Changed while archived' });
     await request('DELETE', entryPath, 409, admin);
+    await request('POST', entryPath + '/approve', 409, admin, {});
+    await request('POST', entryPath + '/reject', 409, admin, { reviewNote: 'Archived project' });
     await request('PATCH', taskPath, 404, other, { title: 'Still owner only' });
 
     assert.equal((await request('GET', path, 200, admin)).archivedAt, archived.archivedAt);
@@ -101,7 +103,11 @@ test('archived projects are read-only until unarchived', async () => {
     const newEntry = await request('POST', taskPath + '/time-entries', 201, admin, {
       startedAt: '2025-04-01T11:00:00Z', endedAt: '2025-04-01T12:00:00Z',
     });
+    await request('POST', entryPath + '/reject', 200, admin, { reviewNote: 'Reopen for edit' });
     assert.equal((await request('PATCH', entryPath, 200, admin, { note: 'Resumed' })).note, 'Resumed');
+    await request('POST', '/time-entries/' + newEntry.id + '/reject', 200, admin, {
+      reviewNote: 'Reopen new entry',
+    });
     assert.equal((await request('PATCH', '/time-entries/' + newEntry.id, 200, admin, { note: 'Editable' })).note,
       'Editable');
     await request('DELETE', '/time-entries/' + newEntry.id, 204, admin);

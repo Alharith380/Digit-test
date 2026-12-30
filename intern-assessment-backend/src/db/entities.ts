@@ -73,4 +73,13 @@ export class TimeEntry {
   @Column({ type: 'double precision' }) hours: number;
   @Column({ default: '' }) note: string;
   @Column({ type: 'timestamptz', nullable: true }) deletedAt: Date | null;
+
+  // Approved is the column default so existing rows stay approved when the status is added.
+  @Column({ default: 'approved' }) status: string;
+  @Column({ type: 'integer', nullable: true }) reviewedBy: number | null;
+  @ManyToOne(() => User, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'reviewedBy' })
+  reviewedByUser: User | null;
+  @Column({ type: 'timestamptz', nullable: true }) reviewedAt: Date | null;
+  @Column({ type: 'varchar', length: 1000, nullable: true }) reviewNote: string | null;
 }

@@ -6,6 +6,7 @@ import { Task, TimeEntry } from '../db/entities';
 import { EntryInput, EntryPatch } from './tracking.dto';
 
 const MS_PER_HOUR = 3_600_000;
+type ReviewStatus = 'approved' | 'rejected';
 
 export function duration(start: Date, end: Date) {
   const elapsed = end.getTime() - start.getTime();
@@ -34,18 +35,16 @@ export class TrackingService {
     return task;
   }
 
-  private async ensureEntryTaskWritable(taskId: number) {
-    const task = await this.tasks.findOne({ where: { id: taskId }, relations: { project: true } });
-    if (task?.project?.archivedAt) throw new ConflictException('Project is archived');
-  }
-
   async add(employeeId: number, taskId: number, dto: EntryInput) {
     const task = await this.accessibleTask(employeeId, taskId);
     if (task.project.archivedAt) throw new ConflictException('Project is archived');
     const startedAt = new Date(dto.startedAt);
     const endedAt = new Date(dto.endedAt);
+    const byOwner = task.project.ownerId === employeeId;
+    const now = new Date();
     return this.entries.save({ employeeId, taskId, startedAt, endedAt, hours: duration(startedAt, endedAt),
-      note: dto.note ?? '', deletedAt: null });
+      note: dto.note ?? '', deletedAt: null, status: byOwner ? 'approved' : 'pending',
+      reviewedBy: byOwner ? employeeId : null, reviewedAt: byOwner ? now : null, reviewNote: null });
   }
 
   async list(userId: number, taskId: number) {
@@ -60,32 +59,64 @@ export class TrackingService {
       if (!entry) throw new NotFoundException('Entry unavailable');
       const task = await manager.findOne(Task, { where: { id: entry.taskId }, relations: { project: true } });
       if (task?.project?.archivedAt) throw new ConflictException('Project is archived');
+      if (entry.status === 'approved') throw new ConflictException('Approved entries are locked');
       if (dto.startedAt) entry.startedAt = new Date(dto.startedAt);
       if (dto.endedAt) entry.endedAt = new Date(dto.endedAt);
       if (dto.note !== undefined) entry.note = dto.note;
       entry.hours = duration(entry.startedAt, entry.endedAt);
+      entry.status = 'pending';
+      entry.reviewedBy = null;
+      entry.reviewedAt = null;
+      entry.reviewNote = null;
       return manager.save(entry);
     });
   }
 
   async remove(employeeId: number, id: number) {
-    const entry = await this.entries.findOneBy({ id, employeeId, deletedAt: IsNull() });
-    if (!entry) throw new NotFoundException('Entry unavailable');
-    await this.ensureEntryTaskWritable(entry.taskId);
-    const result = await this.entries.update({ id, employeeId, deletedAt: IsNull() }, { deletedAt: new Date() });
-    if (!result.affected) throw new NotFoundException('Entry unavailable');
+    await this.entries.manager.transaction(async manager => {
+      const entry = await manager.findOne(TimeEntry, { where: { id, employeeId, deletedAt: IsNull() },
+        lock: { mode: 'pessimistic_write' } });
+      if (!entry) throw new NotFoundException('Entry unavailable');
+      const task = await manager.findOne(Task, { where: { id: entry.taskId }, relations: { project: true } });
+      if (task?.project?.archivedAt) throw new ConflictException('Project is archived');
+      if (entry.status === 'approved') throw new ConflictException('Approved entries are locked');
+      entry.deletedAt = new Date();
+      await manager.save(entry);
+    });
+  }
+
+  async review(ownerId: number, id: number, status: ReviewStatus, note?: string) {
+    const reviewNote = note?.trim() || null;
+    if (status === 'rejected' && !reviewNote) throw new BadRequestException('Rejection reason is required');
+    return this.entries.manager.transaction(async manager => {
+      const entry = await manager.findOne(TimeEntry, { where: { id, deletedAt: IsNull() },
+        lock: { mode: 'pessimistic_write' } });
+      if (!entry) throw new NotFoundException('Entry unavailable');
+      const task = await manager.findOne(Task, { where: { id: entry.taskId }, relations: { project: true } });
+      if (!task || task.project.ownerId !== ownerId) throw new NotFoundException('Entry unavailable');
+      if (task.project.archivedAt) throw new ConflictException('Project is archived');
+      entry.status = status;
+      entry.reviewedBy = ownerId;
+      entry.reviewedAt = new Date();
+      entry.reviewNote = reviewNote;
+      return manager.save(entry);
+    });
   }
 
   async taskSummary(userId: number, taskId: number) {
     const task = await this.accessibleTask(userId, taskId);
     const totals = await this.entries.createQueryBuilder('e')
-      .select('COALESCE(SUM(e.hours), 0)', 'hours').addSelect('COUNT(*)', 'count')
+      .select("COALESCE(SUM(CASE WHEN e.status = 'approved' THEN e.hours ELSE 0 END), 0)", 'hours')
+      .addSelect("COALESCE(SUM(CASE WHEN e.status = 'approved' THEN 1 ELSE 0 END), 0)", 'count')
+      .addSelect("COALESCE(SUM(CASE WHEN e.status = 'pending' THEN e.hours ELSE 0 END), 0)", 'pendingHours')
+      .addSelect("COALESCE(SUM(CASE WHEN e.status = 'pending' THEN 1 ELSE 0 END), 0)", 'pendingCount')
       .where('e.taskId = :taskId', { taskId })
       .andWhere('e.deletedAt IS NULL').getRawOne();
     const totalLoggedHours = Number(totals.hours);
     return { taskId, estimatedHours: task.estimatedHours, totalLoggedHours,
       remainingHours: task.estimatedHours === null ? null : task.estimatedHours - totalLoggedHours,
-      entryCount: Number(totals.count) };
+      entryCount: Number(totals.count), pendingHours: Number(totals.pendingHours),
+      pendingCount: Number(totals.pendingCount) };
   }
 
   async projectSummary(userId: number, projectId: number) {
@@ -94,7 +125,9 @@ export class TrackingService {
       .innerJoin('e.task', 't')
       .select('e.employeeId', 'employeeId')
       .addSelect("to_char(e.startedAt, 'YYYY-MM-DD')", 'date')
-      .addSelect('SUM(e.hours)', 'hours')
+      .addSelect("SUM(CASE WHEN e.status = 'approved' THEN e.hours ELSE 0 END)", 'hours')
+      .addSelect("SUM(CASE WHEN e.status = 'approved' THEN 1 ELSE 0 END)", 'approvedCount')
+      .addSelect("SUM(CASE WHEN e.status = 'pending' THEN e.hours ELSE 0 END)", 'pendingHours')
       .where('t.projectId = :projectId', { projectId })
       .andWhere('e.deletedAt IS NULL')
       .groupBy('e.employeeId').addGroupBy("to_char(e.startedAt, 'YYYY-MM-DD')")
@@ -102,13 +135,16 @@ export class TrackingService {
     const employees = new Map<number | null, number>();
     const days = new Map<string, number>();
     let totalLoggedHours = 0;
+    let pendingHours = 0;
     for (const row of rows) {
+      pendingHours += Number(row.pendingHours);
+      if (!Number(row.approvedCount)) continue;
       const hours = Number(row.hours);
       employees.set(row.employeeId, (employees.get(row.employeeId) ?? 0) + hours);
       days.set(row.date, (days.get(row.date) ?? 0) + hours);
       totalLoggedHours += hours;
     }
-    return { projectId, totalLoggedHours,
+    return { projectId, totalLoggedHours, pendingHours,
       perEmployee: Array.from(employees, ([employeeId, hours]) => ({ employeeId, hours })),
       perDay: Array.from(days, ([date, hours]) => ({ date, hours })) };
   }

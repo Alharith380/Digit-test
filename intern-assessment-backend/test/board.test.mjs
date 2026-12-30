@@ -21,12 +21,16 @@ test('project, task and time entry lifecycle', async () => {
     const entry = await request('POST', taskPath + '/time-entries', 201, token, {
       startedAt: '2025-03-10T09:00:00Z', endedAt: '2025-03-10T10:00:00Z', note: 'Review',
     });
+    assert.equal(entry.status, 'approved');
     const entryPath = '/time-entries/' + entry.id;
+    await request('POST', entryPath + '/reject', 200, token, { reviewNote: 'Reopen for edit' });
     await request('PATCH', entryPath, 200, token, { note: 'Reviewed checklist' });
     const entries = await request('GET', taskPath + '/time-entries', 200, token);
     assert.equal(entries[0].note, 'Reviewed checklist');
+    await request('POST', entryPath + '/approve', 200, token, {});
     assert.equal((await request('GET', taskPath + '/time-summary', 200, token)).entryCount, 1);
     assert.equal((await request('GET', path + '/time-summary', 200, token)).perDay.length, 1);
+    await request('POST', entryPath + '/reject', 200, token, { reviewNote: 'Remove test entry' });
     await request('DELETE', entryPath, 204, token);
     assert.deepEqual(await request('GET', taskPath + '/time-entries', 200, token), []);
     await request('DELETE', taskPath, 204, token);

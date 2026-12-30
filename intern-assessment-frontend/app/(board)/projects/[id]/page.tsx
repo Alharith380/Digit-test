@@ -24,7 +24,9 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const tasks = useBoard(s => s.tasks);
+  const session = useBoard(s => s.session);
   const readOnly = !project || Boolean(project.archivedAt);
+  const canReview = Boolean(project && session && project.ownerId === session.employeeId);
   const refresh = () => setRevision(n => n + 1);
   useEffect(() => {
     const controller = new AbortController();
@@ -93,7 +95,8 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
         <span className="text-sm">Page {page} of {Math.max(1, Math.ceil(total / limit))}</span>
         <Button disabled={page * limit >= total} onClick={() => setPage(page + 1)}>Next</Button></div>
     </Card>
-    {selected && <TaskPanel key={selected.id} task={selected} readOnly={readOnly} close={() => setSelected(undefined)} changed={refresh} />}
+    {selected && <TaskPanel key={selected.id} task={selected} readOnly={readOnly} canReview={canReview}
+      close={() => setSelected(undefined)} changed={refresh} />}
     <ProjectTime id={id} revision={revision} />
     {editor && !readOnly && <TaskDialog task={editor === "new" ? undefined : editor} projectId={id} saved={refresh} close={() => setEditor(undefined)} />}
     {confirmArchive && <Dialog title="Archive project" close={() => setConfirmArchive(false)}>

@@ -1,6 +1,7 @@
 export interface Project {
   id: number;
   name: string;
+  ownerId: number;
   taskCount: number;
   archivedAt: string | null;
 }
@@ -19,17 +20,27 @@ export interface Page<T> {
   items: T[];
   total: number;
 }
+export type EntryStatus = "pending" | "approved" | "rejected";
 export interface Entry {
   id: number;
+  taskId: number;
   employeeId: number;
   startedAt: string;
   endedAt: string;
+  hours: number;
   note: string;
+  status: EntryStatus;
+  reviewedBy: number | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
 }
 export interface Summary {
   estimatedHours: number | null;
   totalLoggedHours: number;
   remainingHours: number | null;
+  entryCount: number;
+  pendingHours: number;
+  pendingCount: number;
 }
 export interface AttendanceCorrection {
   id: number;

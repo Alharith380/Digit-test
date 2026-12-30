@@ -60,15 +60,18 @@ curl -s http://localhost:3000/auth/login -H 'Content-Type: application/json' \
 | GET | /attendance/team | Admin view for an optional date in YYYY-MM-DD format. Defaults to today. |
 | POST | /attendance/:id/corrections | Admin-only clock-out correction with a required reason; closes open records too. Attendance lists include each record's corrections. |
 | POST, GET | /tasks/:id/time-entries | Log startedAt, endedAt and an optional note, or list the task's entries. |
-| PATCH, DELETE | /time-entries/:id | Change timestamps or note, or remove your own entry. |
-| GET | /tasks/:id/time-summary | Estimated, logged and remaining hours, plus entry count. |
-| GET | /projects/:id/time-summary | Project total and breakdowns by employee and calendar day. |
+| PATCH, DELETE | /time-entries/:id | Change timestamps or note, or remove your own entry. Approved entries are locked. |
+| POST | /time-entries/:id/approve, /time-entries/:id/reject | Project owner reviews an active entry with an optional approval note or required rejection note, and returns the updated entry. |
+| GET | /tasks/:id/time-summary | Approved logged, pending, estimated and remaining hours, plus approved and pending counts. |
+| GET | /projects/:id/time-summary | Approved project total and breakdowns by employee and calendar day, plus pending hours. |
 
 The board belongs to the project owner. Owners and employees assigned to any task in the project can access task time tracking. Project summaries belong to the owner. Time-entry timestamps use ISO 8601 with an explicit UTC offset or Z. Task priority accepts low, normal and high. Task lists default to 20 items per page and accept up to 100.
 
 New tasks always start in `todo`. A task can stay in its current status or move one step between adjacent statuses (`todo` and `in_progress`, or `in_progress` and `done`), including returning to the previous status. Skipping a status in either direction, and creating a task as `in_progress` or `done`, return 409 Conflict. Unknown status values return 400.
 
-Archived projects are read-only. Renaming or deleting the project, creating, editing or deleting its tasks, and creating, editing or deleting its time entries return 409 Conflict; reads remain available. Unarchive the project first to make changes again. Archive and unarchive are owner-only and idempotent, and repeating archive preserves the original `archivedAt`. Invalid `archived` list values return 400.
+Archived projects are read-only. Renaming or deleting the project, creating, editing or deleting its tasks, creating, editing, deleting, approving or rejecting its time entries return 409 Conflict; reads remain available. Unarchive the project first to make changes again. Archive and unarchive are owner-only and idempotent, and repeating archive preserves the original `archivedAt`. Invalid `archived` list values return 400.
+
+Employee time entries start `pending`, while entries created by the project owner are `approved` automatically. Existing and seeded entries default to `approved`. Only the project owner can approve or reject an entry; other users receive 404, and missing or deleted entries also return 404. The owner can change the decision between `approved` and `rejected` while the project is active. Rejection requires a non-blank `reviewNote` (400 otherwise); the approval note is optional. Only approved, non-deleted entries count in task and project summaries and remaining hours. Pending, rejected and deleted entries are excluded from official totals, while pending hours and counts are returned separately for display. Employees can edit or delete pending and rejected entries; editing a rejected entry resubmits it as `pending` and clears the previous review fields. Approved entries cannot be edited or deleted by employees (409).
 
 Attendance corrections only change `clockOut` and keep a separate audit row in `attendance_corrections` with the old value, new value, reason, admin id and timestamp. The attendance update and audit row are saved in one transaction with a row lock. A reason is required; corrections before `clockIn`, in the future, equal to the current `clockOut`, or overlapping another session of the same employee are rejected (400, or 409 for overlap). Non-admin users receive 403 and missing records 404. `GET /attendance/me` and `GET /attendance/team` include a `corrections` array per record.
 
