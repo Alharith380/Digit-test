@@ -36,7 +36,7 @@ All three accounts use `TeamboardDemo1` in the local demo.
 | alex@teamboard.test | Employee | Service desk |
 | sam@teamboard.test | Employee | — |
 
-The seed creates 30 tasks, 60 attendance records and 80 time entries. Sign in, then send the returned `accessToken` as a bearer token. Tokens expire after eight hours.
+The seed creates 30 tasks, 60 attendance records and 80 time entries. Sign in, then send the returned `accessToken` as a bearer token. Tokens expire after eight hours. Registration accepts up to 5 attempts per email per 15 minutes and 60 requests per IP per hour. Login blocks an IP and account pair for 15 minutes after 5 failed attempts; further attempts return 429, and a successful login clears the failure count.
 
 ```sh
 curl -s http://localhost:3000/auth/login -H 'Content-Type: application/json' \

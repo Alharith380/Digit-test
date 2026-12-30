@@ -7,6 +7,7 @@ import { db } from './db/config';
 import { Attendance, AttendanceCorrection, Project, Task, TimeEntry, User } from './db/entities';
 import { AuthController } from './auth/auth.controller';
 import { AuthGuard } from './auth/auth.guard';
+import { AuthRateLimiter } from './auth/auth-rate-limit';
 import { ProjectsController } from './board/projects.controller';
 import { TasksController } from './board/tasks.controller';
 import { BoardService } from './board/board.service';
@@ -25,6 +26,7 @@ import { TrackingService } from './tracking/tracking.service';
     }),
   ],
   controllers: [AuthController, ProjectsController, TasksController, AttendanceController, TrackingController],
-  providers: [BoardService, AttendanceService, TrackingService, { provide: APP_GUARD, useClass: AuthGuard }],
+  providers: [BoardService, AttendanceService, TrackingService, AuthRateLimiter,
+    { provide: APP_GUARD, useClass: AuthGuard }],
 })
 export class AppModule {}
