@@ -223,3 +223,20 @@ test('only one attendance record can be open and clock-out closes it once', asyn
   const second = await request('POST', '/attendance/clock-in', 201, token);
   assert.notEqual(second.id, record.id);
 });
+
+test('attendance date filters include the to day and match workDate', async () => {
+  const email = 'smoke-' + randomUUID() + '@teamboard.test';
+  const password = randomUUID();
+  await request('POST', '/auth/register', 201, null, { email, password });
+  const token = await login(email, password);
+  const record = await request('POST', '/attendance/clock-in', 201, token);
+  await request('POST', '/attendance/clock-out', 201, token);
+  const day = record.workDate;
+  const shift = days => new Date(Date.parse(day + 'T00:00:00Z') + days * 86400000).toISOString().slice(0, 10);
+  const sameDay = await request('GET', '/attendance/me?from=' + day + '&to=' + day, 200, token);
+  assert.deepEqual(sameDay.map(row => row.id), [record.id]);
+  assert.deepEqual((await request('GET', '/attendance/me?to=' + day, 200, token)).map(row => row.id), [record.id]);
+  assert.deepEqual((await request('GET', '/attendance/me?from=' + day, 200, token)).map(row => row.id), [record.id]);
+  assert.deepEqual(await request('GET', '/attendance/me?to=' + shift(-1), 200, token), []);
+  assert.deepEqual(await request('GET', '/attendance/me?from=' + shift(1), 200, token), []);
+});
