@@ -1,8 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { Project, Task } from '../db/entities';
 import { PageQuery, ProjectInput, TaskInput, TaskPatch } from './board.dto';
+
+function escapeLike(value: string) {
+  return value.replace(/[!%_]/g, char => '!' + char);
+}
 
 @Injectable()
 export class BoardService {
@@ -64,10 +68,10 @@ export class BoardService {
       .innerJoin('t.project', 'p')
       .where('p.ownerId = :ownerId', { ownerId });
     if (projectId !== undefined) qb.andWhere('t.projectId = :projectId', { projectId });
-    qb.andWhere(new Brackets(filter => {
-      if (query.status) filter.where('t.status = :status', { status: query.status });
-      if (query.search) filter.orWhere('t.title LIKE :term', { term: `%${query.search}%` });
-    }));
+    if (query.status) qb.andWhere('t.status = :status', { status: query.status });
+    if (query.search) {
+      qb.andWhere("t.title ILIKE :term ESCAPE '!'", { term: `%${escapeLike(query.search)}%` });
+    }
     const [items, total] = await qb.orderBy('t.id', 'ASC')
       .skip((query.page - 1) * query.limit).take(query.limit).getManyAndCount();
     return { items, total, page: query.page, limit: query.limit };

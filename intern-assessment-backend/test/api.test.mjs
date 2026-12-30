@@ -240,3 +240,29 @@ test('attendance date filters include the to day and match workDate', async () =
   assert.deepEqual(await request('GET', '/attendance/me?to=' + shift(-1), 200, token), []);
   assert.deepEqual(await request('GET', '/attendance/me?from=' + shift(1), 200, token), []);
 });
+
+test('task list filters combine with AND and search matches literally', async () => {
+  const token = await login('admin@teamboard.test');
+  const project = await request('POST', '/projects', 201, token, { name: 'Filter workspace' });
+  const path = '/projects/' + project.id;
+  try {
+    const make = (title, status) => request('POST', '/tasks', 201, token, {
+      projectId: project.id, title, status,
+    });
+    const alpha = await make('Alpha 100% ready', 'todo');
+    const alphaDone = await make('Alpha done', 'done');
+    const beta = await make('Beta_1', 'todo');
+    const betaOther = await make('BetaX1', 'todo');
+    await make('100 meters done', 'done');
+    const ids = async query =>
+      (await request('GET', path + '/tasks?limit=100&' + query, 200, token)).items.map(row => row.id);
+    assert.deepEqual(await ids('status=todo&search=alpha'), [alpha.id]);
+    assert.deepEqual(await ids('search=100%25'), [alpha.id]);
+    assert.deepEqual(await ids('search=Beta_'), [beta.id]);
+    const all = await ids('');
+    assert.equal(all.length, 5);
+    assert.ok(all.includes(alphaDone.id) && all.includes(betaOther.id));
+  } finally {
+    await request('DELETE', path, 204, token);
+  }
+});
