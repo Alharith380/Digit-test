@@ -7,7 +7,9 @@ import { Button, Input, Textarea } from "./ui/base";
 import { Dialog, Select } from "./ui/controls";
 import { notify } from "./ui/toast";
 
-const statuses: string[] = ["todo", "in_progress", "done"];
+const nextStatuses = (current: string) =>
+  current === "todo" ? ["todo", "in_progress"]
+    : current === "in_progress" ? ["in_progress", "done"] : ["done"];
 export function TaskDialog({
   task,
   projectId,
@@ -21,6 +23,7 @@ export function TaskDialog({
 }) {
   const [status, setStatus] = useState(task?.status || "todo");
   const [priority, setPriority] = useState(task?.priority || "normal");
+  const options = task ? nextStatuses(task.status) : ["todo"];
   const [busy, setBusy] = useState(false);
   const description = useBoard((s) => (task ? s.descriptions[task.id] : ""));
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -59,7 +62,8 @@ export function TaskDialog({
           <Textarea name="description" defaultValue={description} />
         </label>
         <div className="grid grid-cols-2 gap-3">
-          <Select label="Status" options={statuses} value={status} change={setStatus} />
+          {task ? <Select label="Status" options={options} value={status} change={setStatus} /> :
+            <div className="grid gap-1.5 text-sm font-medium"><span>Status</span><span className="field">todo</span></div>}
           <Select
             label="Priority"
             options={["low", "normal", "high"]}

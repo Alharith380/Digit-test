@@ -64,6 +64,8 @@ curl -s http://localhost:3000/auth/login -H 'Content-Type: application/json' \
 
 The board belongs to the project owner. Owners and employees assigned to any task in the project can access task time tracking. Project summaries belong to the owner. Time-entry timestamps use ISO 8601 with an explicit UTC offset or Z. Task priority accepts low, normal and high. Task lists default to 20 items per page and accept up to 100.
 
+New tasks always start in `todo`. A task can stay in its current status or move one step forward (`todo` to `in_progress` to `done`); skipped or reversed transitions, and creating a task as `in_progress` or `done`, return 409 Conflict. Unknown status values return 400.
+
 ## Test
 
 With the seeded API running, use Node.js 22 or newer on the host:

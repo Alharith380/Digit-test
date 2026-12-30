@@ -22,7 +22,7 @@ interface Board {
   signOut: () => void;
   selectTab: (tab: string) => void;
   setTasks: (tasks: Task[]) => void;
-  markDone: (id: number) => void;
+  setTaskStatus: (id: number, status: string) => void;
   describe: (id: number, description: string) => void;
 }
 export const useBoard = create<Board>()(
@@ -37,8 +37,8 @@ export const useBoard = create<Board>()(
       signOut: () => set({ session: null, tasks: [], tab: "mine" }),
       selectTab: (tab) => set({ tab }),
       setTasks: (tasks) => set({ tasks }),
-      markDone: (id) =>
-        set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, status: "done" } : t)) })),
+      setTaskStatus: (id, status) =>
+        set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, status } : t)) })),
       describe: (id, description) => set((s) => ({ descriptions: { ...s.descriptions, [id]: description } })),
     }),
     {

@@ -37,10 +37,10 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
       .then(result => { setTasks(result.items); setTotal(result.total); }).catch(() => {});
     return () => controller.abort();
   }, [id, page, search, revision]);
-  async function done(task: Task) {
-    useBoard.getState().markDone(task.id);
+  async function move(task: Task, status: string) {
+    useBoard.getState().setTaskStatus(task.id, status);
     try {
-      await api(`/tasks/${task.id}`, "PATCH", { status: "done" });
+      await api(`/tasks/${task.id}`, "PATCH", { status });
       refresh();
     } catch (error) {
       notify(error);
@@ -55,7 +55,8 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
         <td><button className="link text-left" onClick={() => setSelected(task)}>{task.title}</button></td>
         <td><Badge>{task.status.replaceAll("_", " ")}</Badge></td><td>{task.priority}</td>
         <td><div className="row"><button className="link" onClick={() => setEditor(task)}>Edit</button>
-          {task.status !== "done" && <button className="link" onClick={() => done(task)}>Mark done</button>}</div></td>
+          {task.status === "todo" && <button className="link" onClick={() => move(task, "in_progress")}>Start</button>}
+          {task.status === "in_progress" && <button className="link" onClick={() => move(task, "done")}>Mark done</button>}</div></td>
       </tr>)}</Table>
       <div className="row justify-end"><Button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button>
         <span className="text-sm">Page {page} of {Math.max(1, Math.ceil(total / limit))}</span>

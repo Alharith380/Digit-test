@@ -61,14 +61,19 @@ test('task list filters combine with AND and search matches literally', async ()
   const project = await request('POST', '/projects', 201, token, { name: 'Filter workspace' });
   const path = '/projects/' + project.id;
   try {
-    const make = (title, status) => request('POST', '/tasks', 201, token, {
-      projectId: project.id, title, status,
-    });
-    const alpha = await make('Alpha 100% ready', 'todo');
-    const alphaDone = await make('Alpha done', 'done');
-    const beta = await make('Beta_1', 'todo');
-    const betaOther = await make('BetaX1', 'todo');
-    await make('100 meters done', 'done');
+    const make = async (title, done = false) => {
+      const task = await request('POST', '/tasks', 201, token, { projectId: project.id, title });
+      if (done) {
+        await request('PATCH', '/tasks/' + task.id, 200, token, { status: 'in_progress' });
+        await request('PATCH', '/tasks/' + task.id, 200, token, { status: 'done' });
+      }
+      return task;
+    };
+    const alpha = await make('Alpha 100% ready');
+    const alphaDone = await make('Alpha done', true);
+    const beta = await make('Beta_1');
+    const betaOther = await make('BetaX1');
+    await make('100 meters done', true);
     const ids = async query =>
       (await request('GET', path + '/tasks?limit=100&' + query, 200, token)).items.map(row => row.id);
     assert.deepEqual(await ids('status=todo&search=alpha'), [alpha.id]);
@@ -116,27 +121,81 @@ test('task status accepts only todo, in_progress and done', async () => {
   const project = await request('POST', '/projects', 201, token, { name: 'Status validation' });
   const path = '/projects/' + project.id;
   try {
-    const tasks = [];
-    for (const status of ['todo', 'in_progress', 'done']) {
-      const task = await request('POST', '/tasks', 201, token, {
-        projectId: project.id, title: 'Status ' + status, status,
+    const first = await request('POST', '/tasks', 201, token, {
+      projectId: project.id, title: 'Status todo',
+    });
+    assert.equal(first.status, 'todo');
+    for (const status of ['in_progress', 'done']) {
+      await request('POST', '/tasks', 409, token, {
+        projectId: project.id, title: 'Invalid start ' + status, status,
       });
-      assert.equal(task.status, status);
-      tasks.push(task);
     }
     for (const status of ['blocked', 'invalid']) {
       await request('POST', '/tasks', 400, token, {
         projectId: project.id, title: 'Rejected ' + status, status,
       });
     }
-    await request('PATCH', '/tasks/' + tasks[0].id, 400, token, { status: 'blocked' });
-    const updated = await request('PATCH', '/tasks/' + tasks[0].id, 200, token, { status: 'done' });
+    await request('PATCH', '/tasks/' + first.id, 400, token, { status: 'blocked' });
+    const started = await request('PATCH', '/tasks/' + first.id, 200, token, { status: 'in_progress' });
+    assert.equal(started.status, 'in_progress');
+    const updated = await request('PATCH', '/tasks/' + first.id, 200, token, { status: 'done' });
     assert.equal(updated.status, 'done');
     await request('GET', path + '/tasks?status=blocked', 400, token);
     await request('GET', '/tasks?status=invalid', 400, token);
     const done = await request('GET', path + '/tasks?status=done', 200, token);
-    assert.deepEqual(done.items.map(row => row.id), [tasks[0].id, tasks[2].id]);
+    assert.deepEqual(done.items.map(row => row.id), [first.id]);
   } finally {
     await request('DELETE', path, 204, token);
+  }
+});
+
+test('task status follows the one-step workflow and rejects skipped or reversed transitions', async () => {
+  const admin = await login('admin@teamboard.test');
+  const email = 'workflow-' + randomUUID() + '@teamboard.test';
+  const password = randomUUID();
+  await request('POST', '/auth/register', 201, null, { email, password });
+  const employeeToken = await login(email, password);
+  const project = await request('POST', '/projects', 201, admin, { name: 'Workflow workspace' });
+  const path = '/projects/' + project.id;
+  const create = async (title, body = {}) => request('POST', '/tasks', 201, admin, {
+    projectId: project.id, title, ...body,
+  });
+  const patch = (id, body, status = 200, token = admin) =>
+    request('PATCH', '/tasks/' + id, status, token, body);
+  try {
+    const defaulted = await create('Defaulted');
+    assert.equal(defaulted.status, 'todo');
+    const explicitTodo = await create('Explicit todo', { status: 'todo' });
+    assert.equal(explicitTodo.status, 'todo');
+    for (const status of ['in_progress', 'done']) {
+      await request('POST', '/tasks', 409, admin, {
+        projectId: project.id, title: 'Starts as ' + status, status,
+      });
+    }
+
+    const task = await create('Workflow');
+    assert.equal(task.status, 'todo');
+    assert.equal((await patch(task.id, { status: 'todo' })).status, 'todo');
+    await patch(task.id, { status: 'done' }, 409);
+    assert.equal((await request('GET', '/tasks/' + task.id, 200, admin)).status, 'todo');
+    await patch(task.id, { title: 'Should not stick', status: 'done' }, 409);
+    const unchanged = await request('GET', '/tasks/' + task.id, 200, admin);
+    assert.equal(unchanged.title, 'Workflow');
+    assert.equal(unchanged.status, 'todo');
+
+    assert.equal((await patch(task.id, { status: 'in_progress' })).status, 'in_progress');
+    assert.equal((await patch(task.id, { status: 'in_progress', title: 'Started' })).title, 'Started');
+    await patch(task.id, { status: 'todo' }, 409);
+    assert.equal((await patch(task.id, { status: 'done' })).status, 'done');
+    assert.equal((await patch(task.id, { status: 'done', title: 'Finished' })).title, 'Finished');
+    await patch(task.id, { status: 'in_progress' }, 409);
+    await patch(task.id, { status: 'todo' }, 409);
+    assert.equal((await request('GET', '/tasks/' + task.id, 200, admin)).status, 'done');
+
+    const owned = await create('Owner only');
+    await patch(owned.id, { status: 'in_progress' }, 404, employeeToken);
+    assert.equal((await request('GET', '/tasks/' + owned.id, 200, admin)).status, 'todo');
+  } finally {
+    await request('DELETE', path, 204, admin);
   }
 });

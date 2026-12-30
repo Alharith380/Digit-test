@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Project, Task, User } from '../db/entities';
@@ -7,6 +7,12 @@ import { PageQuery, ProjectInput, TaskInput, TaskPatch } from './board.dto';
 function escapeLike(value: string) {
   return value.replace(/[!%_]/g, char => '!' + char);
 }
+
+const NEXT_STATUS: Record<string, string | null> = {
+  todo: 'in_progress',
+  in_progress: 'done',
+  done: null,
+};
 
 @Injectable()
 export class BoardService {
@@ -59,13 +65,21 @@ export class BoardService {
 
   async createTask(ownerId: number, dto: TaskInput) {
     await this.project(ownerId, dto.projectId);
+    if (dto.status !== undefined && dto.status !== 'todo') {
+      throw new ConflictException('Tasks must start in todo');
+    }
     await this.validateAssignee(dto.assigneeId);
-    return this.tasks.save(dto);
+    return this.tasks.save({ ...dto, status: 'todo' });
   }
 
   async updateTask(ownerId: number, id: number, dto: TaskPatch) {
+    const task = await this.task(ownerId, id);
+    if (dto.status !== undefined && dto.status !== task.status &&
+        NEXT_STATUS[task.status] !== dto.status) {
+      throw new ConflictException('Invalid status transition');
+    }
     await this.validateAssignee(dto.assigneeId);
-    return this.tasks.save(Object.assign(await this.task(ownerId, id), dto));
+    return this.tasks.save(Object.assign(task, dto));
   }
 
   async deleteTask(ownerId: number, id: number) {
